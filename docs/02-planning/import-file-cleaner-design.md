@@ -3,7 +3,7 @@ title: Import File Cleaner - freigegebener Entwurf
 version: 1.0
 last_updated: 2026-12-15
 author: Projektteam
-status: review
+status: approved
 related_docs: []
 ---
 
@@ -15,9 +15,8 @@ Eine lokale Windows-Desktop-App bereinigt Importtabellen und entfernt nicht
 referenzierte Medien aus Exportarchiven. GitHub Pages dient nur als
 Download-Seite. Alle Nutzdaten werden lokal verarbeitet.
 
-Der fachliche Entwurf wurde am 2026-12-15 im Dialog freigegeben. Dieses Dokument
-wartet auf die abschliessende Dokumentfreigabe. Eine Implementierung besteht
-zum Zeitpunkt der Erstellung noch nicht.
+Der fachliche Entwurf und dieses Dokument wurden am 2026-12-15 im Dialog
+freigegeben. Die folgenden Abschnitte beschreiben den geplanten Zielzustand.
 
 ## 2. Ausgangslage und Quellen
 
