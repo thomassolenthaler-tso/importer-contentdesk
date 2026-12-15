@@ -19,7 +19,7 @@ related_docs: [architecture.md, ../04-gaps/known-issues.md]
 | `npm run package:win` | Windows-x64-NSIS-Installer |
 
 Die [fokussierten Verarbeitungstests](../../tests/processing.test.ts) enthalten
-13 Faelle. Ein [Worker-Integrationstest](../../tests/worker.test.ts) prueft
+16 Faelle. Ein [Worker-Integrationstest](../../tests/worker.test.ts) prueft
 zusaetzlich die gebaute CommonJS-Datei mit echten Worker-Nachrichten.
 Der lokale PIM-Test wird in CI explizit uebersprungen, wenn die nicht
 versionierte Beispieldatei fehlt. Es wird keine prozentuale Testabdeckung
@@ -57,3 +57,15 @@ Installationslauf sind damit nicht nachgewiesen.
 
 Die GitHub-Workflows sind vorbereitet; ihre Ausfuehrung in GitHub wurde in
 dieser Sitzung noch nicht nachgewiesen.
+
+## Erweiterung: Spaltenwerte ersetzen
+
+Zusaetzliche Verarbeitungstests pruefen feste Ersatztexte fuer alle Datenzeilen,
+leere Zellen, CSV-Quoting, Excel-Textwerte, Blattgrenzen, Medienreferenzen nach
+Ersetzung sowie ungueltige Regeln und nicht darstellbare Zeichen.
+Der gebaute Worker uebertraegt die Ersatzregeln ueber seine Nachrichtenschnittstelle.
+
+Der Renderer wurde im integrierten Browser mit einer simulierten Desktop-API
+geprueft: angewendete Vorschau, Nachrichteninhalt, Sperre bei Entwurfswerten,
+Invalidierung des Exportergebnisses, Blattwechsel, Leeren und Entfernen.
+Dies ersetzt keinen erneuten nativen Desktop-Installationslauf.

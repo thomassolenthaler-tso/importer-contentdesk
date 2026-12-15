@@ -274,3 +274,106 @@ test("Vorhandener kleiner PIM-Export: abgewählte Bildspalten entfernen zugehör
     assert.ok([...files.keys()].some((name) => name.endsWith("Bild12.jpg")));
   });
 });
+
+  test("CSV-Ersatzwerte: alle Zeilen einschließlich leerer Zellen, wörtliche Kommata und Medien nach Ersetzung", async () => {
+    await fixture(async (root, work) => {
+      const source = join(root, "replace.zip");
+      const value = 'sgbttt,sgbttt_aktivitaeten_erlebnisse\n"Text"';
+      await zipFixture(source, {
+        "data.csv": "id,categories,image,discard\n001,old,files/old.jpg,old\n002,,files/old.jpg,old\n",
+        "files/old.jpg": "old",
+        "files/new.jpg": "new",
+      });
+      const original = await readFile(source);
+      const analysis = await analyze(source, work);
+      const selection = selections(analysis, [0, 1, 2]);
+      selection[0]!.replacements = [
+        { column: 1, value }, { column: 2, value: "files/new.jpg" },
+        { column: 3, value: "files/missing.jpg" },
+      ];
+      const report = await prepare(source, work, selection);
+      assert.equal(report.keptFiles, 1);
+      assert.equal(report.issueCount, 0);
+      const target = join(root, "result.zip");
+      await exportPrepared(source, work, target);
+      const output = await archiveFiles(target);
+      assert.deepEqual([...output.keys()].sort(), ["data.csv", "files/new.jpg"]);
+      assert.match(output.get("data.csv")!.toString(), /"sgbttt,sgbttt_aktivitaeten_erlebnisse/);
+      const rows: string[][] = [];
+      for await (const row of csvRows(join(work, "filtered-0.csv"), analysis.tables[0]!.csv!)) rows.push(row);
+      assert.deepEqual(rows, [
+        ["id", "categories", "image"], ["001", value, "files/new.jpg"], ["002", value, "files/new.jpg"],
+      ]);
+      assert.deepEqual(await readFile(source), original);
+      selection[0]!.replacements = [{ column: 1, value: "" }];
+      await prepare(source, work, selection);
+      const cleared: string[][] = [];
+      for await (const row of csvRows(join(work, "filtered-0.csv"), analysis.tables[0]!.csv!)) cleared.push(row);
+      assert.equal(cleared[1]![1], "");
+      delete selection[0]!.replacements;
+      await prepare(source, work, selection);
+      const restored: string[][] = [];
+      for await (const row of csvRows(join(work, "filtered-0.csv"), analysis.tables[0]!.csv!)) restored.push(row);
+      assert.equal(restored[1]![1], "old");
+    });
+  });
+
+  test("Excel-Ersatzwerte sind blattbezogener Text und überschreiben auch leere, Formel- und Fehlerzellen", async () => {
+    await fixture(async (root, work) => {
+      const source = join(root, "source.xlsx");
+      const workbook = XLSX.utils.book_new();
+      const first = XLSX.utils.aoa_to_sheet([
+        ["id", "categories", "image"],
+        ["001", "old", "files/old.jpg"], ["002", null, null], ["003", null, null],
+      ]);
+      first.B2 = { t: "n", f: "1+1" };
+      first.B4 = { t: "e", v: 7 };
+      XLSX.utils.book_append_sheet(workbook, first, "A");
+      XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([
+        ["id", "categories"], ["004", "unchanged"],
+      ]), "B");
+      await writeFile(source, XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }));
+      const analysis = await analyze(source, work);
+      const selection = selections(analysis);
+      const value = "sgbttt,sgbttt_aktivitaeten_erlebnisse";
+      selection[0]!.replacements = [{ column: 1, value }, { column: 2, value: "" }];
+      const report = await prepare(source, work, selection);
+      assert.equal(report.issueCount, 0);
+      const output = XLSX.read(await readFile(join(work, "filtered-0.xlsx")), { type: "buffer" });
+      for (const address of ["B2", "B3", "B4"]) {
+        assert.equal(output.Sheets.A![address].v, value);
+        assert.equal(output.Sheets.A![address].t, "s");
+        assert.equal(output.Sheets.A![address].f, undefined);
+      }
+      assert.equal(output.Sheets.A!.B1.v, "categories");
+      assert.equal(output.Sheets.B!.B2.v, "unchanged");
+      selection[0]!.replacements = [{ column: 1, value: "=1+1" }];
+      await prepare(source, work, selection);
+      const literal = XLSX.read(await readFile(join(work, "filtered-0.xlsx")), { type: "buffer" });
+      assert.equal(literal.Sheets.A!.B2.v, "=1+1");
+      assert.equal(literal.Sheets.A!.B2.f, undefined);
+    });
+  });
+
+  test("Ungültige, doppelte und nicht darstellbare Ersatzregeln werden sichtbar abgelehnt", async () => {
+    await fixture(async (root, work) => {
+      const source = join(root, "source.csv");
+      await writeFile(source, iconv.encode("id;categories\n001;Grüezi\n", "win1252"));
+      const analysis = await analyze(source, work, undefined, { "file-0": { encoding: "win1252", delimiter: ";" } });
+      const selection = selections(analysis);
+      for (const replacements of [
+        [{ column: -1, value: "a" }], [{ column: 2, value: "a" }],
+        [{ column: 1, value: "a" }, { column: 1, value: "b" }],
+      ]) {
+        selection[0]!.replacements = replacements;
+        await assert.rejects(prepare(source, work, selection), /Ersatzregeln/);
+      }
+      const malformed: unknown[] = [null, {}, [{ column: 1, value: 42 }], [null]];
+      for (const replacements of malformed) {
+        const request = JSON.parse(JSON.stringify([{ ...selection[0], replacements }]));
+        await assert.rejects(prepare(source, work, request), /Ersatzregeln/);
+      }
+      selection[0]!.replacements = [{ column: 1, value: "🌍" }];
+      await assert.rejects(prepare(source, work, selection), /nicht verlustfrei darstellbar/);
+    });
+  });

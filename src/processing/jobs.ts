@@ -155,6 +155,14 @@ export async function prepare(
       (table.csv.encoding !== selection.csv.encoding || table.csv.delimiter !== selection.csv.delimiter)) {
       throw new Error("CSV-Einstellungen wurden verändert. Bitte erneut analysieren.");
     }
+    if (selection.replacements !== undefined && (
+      !Array.isArray(selection.replacements) ||
+      selection.replacements.some((rule) => !rule || !Number.isInteger(rule.column) ||
+        rule.column < 0 || rule.column >= table.headers.length || typeof rule.value !== "string") ||
+      new Set(selection.replacements.map((rule) => rule.column)).size !== selection.replacements.length
+    )) {
+      throw new Error("Ungültige Ersatzregeln: Jede vorhandene Spalte darf genau einen Ersatztext erhalten.");
+    }
     selected.set(selection.tableId, { ...selection, columns: [...selection.columns].sort((a, b) => a - b) });
   }
   const byPath = new Map<string, string[]>();
@@ -197,14 +205,19 @@ export async function prepare(
       const table = manifest.analysis.tables.find((candidate) => candidate.id === file.tableIds[0])!;
       const selection = selected.get(table.id)!;
       await filterCsv(file.path, path, table.csv!, selection.columns, visit, (count) =>
-        progress({ phase: "prepare", detail: `${file.name}: ${count.toLocaleString("de-CH")} Zeilen` }));
+        progress({ phase: "prepare", detail: `${file.name}: ${count.toLocaleString("de-CH")} Zeilen` }),
+      new Map(selection.replacements?.map((rule) => [rule.column, rule.value])));
     } else {
       const workbook = await readWorkbook(file.path);
       const choices = new Map(file.tableIds.map((id) => {
         const table = manifest.analysis.tables.find((candidate) => candidate.id === id)!;
         return [table.sheetName!, selected.get(id)!.columns];
       }));
-      await writeWorkbook(filterWorkbook(workbook, choices, visit), path);
+      const replacements = new Map(file.tableIds.map((id) => {
+        const table = manifest.analysis.tables.find((candidate) => candidate.id === id)!;
+        return [table.sheetName!, new Map(selected.get(id)!.replacements?.map((rule) => [rule.column, rule.value]))];
+      }));
+      await writeWorkbook(filterWorkbook(workbook, choices, visit, replacements), path);
     }
     outputTables.push({ path, archiveName });
   }

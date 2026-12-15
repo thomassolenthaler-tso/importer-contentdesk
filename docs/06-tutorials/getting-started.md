@@ -47,6 +47,31 @@ Die Vorschau zeigt hoechstens 50 ausgewaehlte Spalten, zehn Datenzeilen und
 500 Zeichen je Zelle. Die eigentliche Filterung verarbeitet alle ausgewaehlten
 Spalten und alle Zeilen.
 
+### Alle Werte einer Spalte ersetzen
+
+Im Bereich **Spaltenwerte ersetzen** eine Spalte waehlen, den gewuenschten
+Text eingeben und **Ersatzwert anwenden** anklicken. Beispielsweise:
+
+- Spalte: `categories`
+- Neuer Wert: `sgbttt,sgbttt_aktivitaeten_erlebnisse`
+
+Jede Datenzeile erhaelt diesen vollstaendigen Zellwert, auch bisher leere
+Zellen. Die Ueberschrift bleibt erhalten. Das Komma trennt keine neuen
+Spalten auf; die CSV-Ausgabe maskiert es bei Bedarf automatisch.
+
+Mehrere Spalten koennen eigene Regeln erhalten. Vorschau und Liste zeigen
+die angewendeten Regeln. Ein leerer Ersatztext leert die Zellen.
+**Regel entfernen** stellt die Originalwerte wieder her.
+Abgewaehlte Spalten werden entfernt; deren Regeln sind inaktiv.
+
+Nach einer Aenderung **Auswahl & Medien pruefen** erneut ausfuehren.
+Die Medienpruefung verwendet die neuen Zellwerte. Noch nicht angewendete
+Texte sperren die Pruefung bis zum Anwenden oder Verwerfen durch erneute
+Spaltenwahl. Beim Blattwechsel bleiben angewendete Regeln bestehen.
+Eine neue Quelle oder erneute CSV-Analyse setzt alle Regeln zurueck.
+Excel-Ersatzwerte sind Text, keine Formeln. Nicht in der CSV-Zeichencodierung
+darstellbare Ersatztexte werden mit Fehlermeldung abgelehnt.
+
 ## GitHub Releases
 
 Diese Schritte benoetigen Schreibzugriff auf das Zielrepository und werden

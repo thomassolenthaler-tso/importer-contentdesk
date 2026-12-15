@@ -50,6 +50,21 @@
         </label>
         <button id="reanalyze">Einstellungen anwenden / bestätigen</button>
       </fieldset>
+      <fieldset id="replacement-editor">
+        <legend>Spaltenwerte ersetzen</legend>
+        <label>Spalte
+          <select id="replacement-column"></select>
+        </label>
+        <label class="replacement-value-label">Neuer Wert für alle Datenzeilen
+          <textarea id="replacement-value" rows="2" placeholder="z. B. sgbttt,sgbttt_aktivitaeten_erlebnisse"></textarea>
+        </label>
+        <button id="replacement-apply">Ersatzwert anwenden</button>
+        <button id="replacement-remove">Regel entfernen</button>
+      </fieldset>
+      <p id="replacement-state" class="muted" aria-live="polite"></p>
+      <p class="muted">Ein leerer Ersatzwert leert die Zellen. Überschriften bleiben unverändert.
+        Regeln gelten nur für behaltene Spalten. Änderungen erfordern eine erneute Medienprüfung.</p>
+      <ul id="replacement-rules"></ul>
       <div class="editor">
         <aside>
           <label>Spalten suchen<input id="search" type="search" placeholder="z. B. image oder name"></label>

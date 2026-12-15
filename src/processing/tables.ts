@@ -134,7 +134,14 @@ export async function filterCsv(
   columns: number[],
   visit: (value: string) => void,
   onRows: (count: number) => void,
+  replacements: ReadonlyMap<number, string> = new Map(),
 ): Promise<void> {
+  for (const column of columns) {
+    const value = replacements.get(column);
+    if (value !== undefined && iconv.decode(iconv.encode(value, codec(options.encoding)), codec(options.encoding), { stripBOM: false }) !== value) {
+      throw new Error(`Ersatztext für Spalte ${column + 1} ist in ${options.encoding} nicht verlustfrei darstellbar. Bitte UTF-8 verwenden.`);
+    }
+  }
   const file = await open(source, "r");
   const buffer = Buffer.alloc(65536);
   let sample: string;
@@ -149,7 +156,7 @@ export async function filterCsv(
       if (columns.some((index) => index >= row.length)) {
         throw new Error("CSV-Spalten haben sich verändert. Bitte erneut analysieren.");
       }
-      const values = columns.map((index) => row[index]!);
+      const values = columns.map((index) => rows > 0 ? replacements.get(index) ?? row[index]! : row[index]!);
       if (rows++ > 0) values.forEach(visit);
       if (rows % 2000 === 0) onRows(rows);
       yield values;
@@ -215,6 +222,7 @@ export function filterWorkbook(
   workbook: XLSX.WorkBook,
   choices: Map<string, number[]>,
   visit: (value: string) => void,
+  replacements: ReadonlyMap<string, ReadonlyMap<number, string>> = new Map(),
 ): XLSX.WorkBook {
   const output = XLSX.utils.book_new();
   for (const name of workbook.SheetNames) {
@@ -223,6 +231,11 @@ export function filterWorkbook(
     if (!columns) throw new Error(`Spaltenwahl fehlt für Blatt: ${name}`);
     const rows = sheetRows(source);
     const result = rows.map((row, rowIndex) => columns.map((column) => {
+      const replacement = rowIndex > 0 ? replacements.get(name)?.get(column) : undefined;
+      if (replacement !== undefined) {
+        visit(replacement);
+        return replacement;
+      }
       const cell = source[XLSX.utils.encode_cell({ r: rowIndex, c: column })];
       if (cell?.f && (cell.v === undefined || cell.v === null)) {
         throw new Error(`Formel ohne gespeichertes Ergebnis: ${name}!${XLSX.utils.encode_cell({ r: rowIndex, c: column })}`);

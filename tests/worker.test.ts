@@ -38,7 +38,10 @@ test("Gebauter CommonJS-Worker: Analyse, Filterung und Export über echte Nachri
     assert.deepEqual(analysis.analysis.tables[0]!.headers, ["id", "name", "discard"]);
     const prepared = await run({
       kind: "prepare", sourcePath, workspace,
-      selections: [{ tableId: analysis.analysis.tables[0]!.id, columns: [0, 1] }],
+      selections: [{
+        tableId: analysis.analysis.tables[0]!.id, columns: [0, 1],
+        replacements: [{ column: 1, value: "sgbttt,sgbttt_aktivitaeten_erlebnisse" }],
+      }],
     });
     assert.equal(prepared.kind, "prepared");
     const exported = await run({ kind: "export", sourcePath, workspace, partialPath });

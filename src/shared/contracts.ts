@@ -25,10 +25,16 @@ export interface Analysis {
   warnings: string[];
 }
 
+export interface ColumnReplacement {
+  column: number;
+  value: string;
+}
+
 export interface Selection {
   tableId: string;
   columns: number[];
   csv?: CsvOptions;
+  replacements?: ColumnReplacement[];
 }
 
 export interface ReferenceReport {

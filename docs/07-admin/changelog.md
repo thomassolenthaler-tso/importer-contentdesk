@@ -9,6 +9,13 @@ related_docs: [../../README.md, ../03-implementation/testing-strategy.md]
 
 # Changelog
 
+## Unreleased - 2026-12-15
+
+- Frei konfigurierbare Ersatztexte je Spalte und Arbeitsblatt ergaenzt.
+- Vorschau, CSV-/Excel-Export und Medienreferenzen verwenden angewendete Ersatzwerte.
+- Ersatzregeln koennen auch Zellen leeren; Ueberschriften bleiben erhalten.
+- Ungueltige Regeln und in der CSV-Codierung nicht darstellbare Texte werden abgelehnt.
+
 ## 0.1.0 - 2026-12-15
 
 - Windows-Desktop-Projekt mit Electron und TypeScript aufgebaut.

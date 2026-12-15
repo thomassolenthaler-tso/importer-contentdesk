@@ -21,11 +21,17 @@ const saveButton = element<HTMLButtonElement>("save");
 const cancelButton = element<HTMLButtonElement>("cancel");
 const acceptIssues = element<HTMLInputElement>("accept-issues");
 const progress = element<HTMLProgressElement>("progress");
+const replacementColumn = element<HTMLSelectElement>("replacement-column");
+const replacementValue = element<HTMLTextAreaElement>("replacement-value");
+const applyReplacement = element<HTMLButtonElement>("replacement-apply");
+const removeReplacement = element<HTMLButtonElement>("replacement-remove");
 let analysis: Analysis | null = null;
 let report: ReferenceReport | null = null;
 let working = false;
 let csvDirty = false;
+let replacementDirty = false;
 const choices = new Map<string, Set<number>>();
+const replacements = new Map<string, Map<number, string>>();
 const overrides: Record<string, CsvOptions> = {};
 
 const bytes = (value: number): string => {
@@ -44,13 +50,16 @@ function currentTable(): TableInfo | undefined {
 }
 
 function updateButtons(): void {
-  document.querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement>(
-    "#workspace button, #workspace input, #workspace select",
+  document.querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+    "#workspace button, #workspace input, #workspace select, #workspace textarea",
   ).forEach((control) => { control.disabled = working; });
+  applyReplacement.disabled = working || replacementColumn.value === "";
+  removeReplacement.disabled = working || replacementColumn.value === "" ||
+    !replacements.get(tableSelect.value)?.has(Number(replacementColumn.value));
   openButton.disabled = working;
-  prepareButton.disabled = working || !analysis || csvDirty || analysis.tables.some((table) =>
+  prepareButton.disabled = working || !analysis || csvDirty || replacementDirty || analysis.tables.some((table) =>
     table.needsCsvConfirmation || (table.headers.length > 0 && !choices.get(table.id)?.size));
-  saveButton.disabled = working || !report || csvDirty || (report.issueCount > 0 && !acceptIssues.checked);
+  saveButton.disabled = working || !report || csvDirty || replacementDirty || (report.issueCount > 0 && !acceptIssues.checked);
   acceptIssues.disabled = working;
   cancelButton.hidden = !working;
   progress.hidden = !working;
@@ -67,6 +76,8 @@ function invalidate(): void {
 function reset(): void {
   analysis = null;
   choices.clear();
+  replacements.clear();
+  replacementDirty = false;
   for (const key of Object.keys(overrides)) delete overrides[key];
   csvDirty = false;
   invalidate();
@@ -112,7 +123,7 @@ function renderPreview(table: TableInfo): void {
     const tr = document.createElement("tr");
     for (const index of shown) {
       const td = document.createElement("td");
-      const value = row[index] ?? "";
+      const value = replacements.get(table.id)?.get(index) ?? row[index] ?? "";
       td.textContent = value.length > 500 ? `${value.slice(0, 500)} …` : value;
       tr.append(td);
     }
@@ -143,6 +154,7 @@ function renderColumns(): void {
       else selected.delete(index);
       invalidate();
       renderPreview(table);
+      renderReplacementRules();
     });
     const text = document.createElement("span");
     text.textContent = `${index + 1}. ${header || "(ohne Überschrift)"}`;
@@ -162,11 +174,44 @@ function renderTable(): void {
     delimiter.value = options.delimiter;
   }
   search.value = "";
+  replacementColumn.replaceChildren();
+  for (const [index, header] of table.headers.entries()) {
+    const option = document.createElement("option");
+    option.value = String(index);
+    option.textContent = `${index + 1}. ${header || "(ohne Überschrift)"}`;
+    replacementColumn.append(option);
+  }
+  loadReplacement();
   renderColumns();
+}
+
+function renderReplacementRules(): void {
+  const table = currentTable();
+  const list = element("replacement-rules");
+  list.replaceChildren();
+  if (!table) return;
+  for (const [column, value] of replacements.get(table.id) ?? []) {
+    const item = document.createElement("li");
+    item.textContent = `${column + 1}. ${table.headers[column] || "(ohne Überschrift)"} → ${value === "" ? "(leerer Text)" : JSON.stringify(value)}${choices.get(table.id)?.has(column) ? "" : " — inaktiv: Spalte abgewählt"}`;
+    list.append(item);
+  }
+}
+
+function loadReplacement(): void {
+  replacementDirty = false;
+  const value = replacements.get(tableSelect.value)?.get(Number(replacementColumn.value));
+  replacementValue.value = value ?? "";
+  element("replacement-state").textContent = value === undefined
+    ? "Keine Regel für diese Spalte aktiv. Text eingeben und anwenden."
+    : "Aktiver Ersatzwert geladen. Regel entfernen stellt die Originalwerte wieder her.";
+  renderReplacementRules();
+  updateButtons();
 }
 
 function renderAnalysis(value: Analysis, keepChoices = false): void {
   analysis = value;
+  replacements.clear();
+  replacementDirty = false;
   csvDirty = false;
   invalidate();
   element("source-name").textContent = `${value.sourceName} · ${bytes(value.sourceBytes)} · ${value.tables.length} Tabelle(n) · ${value.mediaCount} weitere Datei(en)`;
@@ -209,13 +254,38 @@ element("all").addEventListener("click", () => {
   const table = currentTable();
   if (!table) return;
   choices.set(table.id, new Set(table.headers.map((_value, index) => index)));
-  invalidate(); renderColumns();
+  invalidate(); renderColumns(); renderReplacementRules();
 });
 element("none").addEventListener("click", () => {
   const table = currentTable();
   if (!table) return;
   choices.set(table.id, new Set());
-  invalidate(); renderColumns();
+  invalidate(); renderColumns(); renderReplacementRules();
+});
+
+replacementColumn.addEventListener("change", loadReplacement);
+replacementValue.addEventListener("input", () => {
+  replacementDirty = true;
+  invalidate();
+  element("replacement-state").textContent = "Noch nicht angewendet. Bitte Ersatzwert anwenden oder durch erneute Spaltenwahl verwerfen.";
+});
+applyReplacement.addEventListener("click", () => {
+  const table = currentTable();
+  if (!table || replacementColumn.value === "") return;
+  const rules = replacements.get(table.id) ?? new Map<number, string>();
+  rules.set(Number(replacementColumn.value), replacementValue.value);
+  replacements.set(table.id, rules);
+  invalidate();
+  loadReplacement();
+  renderPreview(table);
+});
+removeReplacement.addEventListener("click", () => {
+  const table = currentTable();
+  if (!table) return;
+  replacements.get(table.id)?.delete(Number(replacementColumn.value));
+  invalidate();
+  loadReplacement();
+  renderPreview(table);
 });
 
 function csvChanged(): void {
@@ -237,7 +307,7 @@ applyCsv.addEventListener("click", async () => {
     renderAnalysis(result.value);
     status(result.value.tables.some((table) => table.csvError)
       ? "CSV-Lesefehler besteht weiterhin. Bitte Einstellungen und Quelldatei prüfen."
-      : "CSV-Einstellungen übernommen. Die Spaltenauswahl wurde zurückgesetzt.");
+      : "CSV-Einstellungen übernommen. Spaltenauswahl und Ersatzregeln wurden zurückgesetzt.");
   } else {
     csvDirty = true;
     invalidate();
@@ -275,6 +345,7 @@ prepareButton.addEventListener("click", async () => {
   invalidate();
   const selections: Selection[] = analysis.tables.map((table) => ({
     tableId: table.id, columns: [...choices.get(table.id)!], csv: table.csv,
+    replacements: [...(replacements.get(table.id) ?? [])].map(([column, value]) => ({ column, value })),
   }));
   const result = await perform("Spalten filtern und Medienreferenzen prüfen …", () => window.cleaner.prepare(selections));
   if (result.ok) {
