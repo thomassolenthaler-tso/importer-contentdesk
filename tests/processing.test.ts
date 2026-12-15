@@ -219,6 +219,41 @@ test("ZIP: Spalten filtern, mehrzeilige CSV erhalten und nur referenzierte Medie
   });
 });
 
+test("Beschädigtes Medium wird mit Archivpfad gemeldet und kann durch Abwahl ausgeschlossen werden", async () => {
+  await fixture(async (root, work) => {
+    const source = join(root, "source.zip");
+    const mediaName = "files/broken.jpg";
+    await zipFixture(source, {
+      "data.csv": `id;image\n1;${mediaName}\n`,
+      [mediaName]: "image data".repeat(100),
+    });
+    const archive = await openArchive(source);
+    const entry = archive.entries.find((candidate) => candidate.fileName === mediaName)!;
+    archive.zip.close();
+    const bytes = await readFile(source);
+    const header = entry.relativeOffsetOfLocalHeader;
+    const dataOffset = header + 30 + bytes.readUInt16LE(header + 26) + bytes.readUInt16LE(header + 28);
+    bytes[dataOffset] = 0x07;
+    await writeFile(source, bytes);
+
+    const analysis = await analyze(source, work);
+    await prepare(source, work, selections(analysis));
+    const target = join(root, "failed.zip");
+    await assert.rejects(exportPrepared(source, work, target), (error: Error) => {
+      assert.match(error.message, /files\/broken\.jpg/);
+      assert.match(error.message, /erneut/i);
+      return true;
+    });
+    assert.deepEqual(await readFile(source), bytes);
+
+    const report = await prepare(source, work, selections(analysis, [0]));
+    assert.equal(report.keptFiles, 0);
+    const result = join(root, "result.zip");
+    await exportPrepared(source, work, result);
+    assert.deepEqual([...((await archiveFiles(result)).keys())], ["data.csv"]);
+  });
+});
+
 test("Medienreferenzen werden über mehrere Tabellen vereinigt; fehlende Pfade werden gemeldet", async () => {
   await fixture(async (root, work) => {
     const source = join(root, "source.zip");

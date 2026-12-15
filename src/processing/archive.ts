@@ -120,14 +120,17 @@ export async function writeArchive(
         forceZip64Format: true,
         mtime: entry.getLastModDate(),
       }, (callback) => {
+        const failMedia = (error: Error): void => {
+          failOutput(new Error(`Medieneintrag konnte nicht gelesen werden: ${name}. Originalarchiv prüfen oder erneut exportieren. Ursache: ${error.message}`, { cause: error }));
+        };
         source.zip.openReadStream(entry, (error, input) => {
           if (error) {
-            failOutput(error);
+            failMedia(error);
             return;
           }
           const checked = new CrcCheck(entry);
           input.on("error", (streamError) => checked.destroy(streamError));
-          checked.on("error", failOutput);
+          checked.on("error", failMedia);
           checked.on("data", (chunk: Buffer) => {
             completed += chunk.length;
             if (Date.now() - lastUpdate > 150) {

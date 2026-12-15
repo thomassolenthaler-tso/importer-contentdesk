@@ -47,6 +47,18 @@ Die Vorschau zeigt hoechstens 50 ausgewaehlte Spalten, zehn Datenzeilen und
 500 Zeichen je Zelle. Die eigentliche Filterung verarbeitet alle ausgewaehlten
 Spalten und alle Zeilen.
 
+### Beschaedigte Medien im ZIP
+
+Kann ein referenziertes Medium nicht gelesen oder die Pruefsumme nicht
+bestaetigt werden, bricht der Export mit dem betroffenen Archivpfad ab.
+Das Originalarchiv bleibt unveraendert. Das Quellarchiv erneut erstellen
+oder eine intakte Kopie verwenden.
+
+Falls das Medium nicht benoetigt wird, koennen alle Spalten abgewaehlt
+werden, die darauf verweisen. Danach die Medienpruefung erneut ausfuehren.
+Die abgewaehlten Spalten und ihre Daten fehlen dann im Ergebnis; andere
+Verweise auf das beschaedigte Medium muessen ebenfalls entfernt werden.
+
 ### Ecommerce-Kennung in Spaltenbezeichnungen ersetzen
 
 Im Bereich **Spaltenbezeichnungen umbenennen** den neuen Wert ohne
