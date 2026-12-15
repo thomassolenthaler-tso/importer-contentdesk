@@ -19,7 +19,7 @@ related_docs: [architecture.md, ../04-gaps/known-issues.md]
 | `npm run package:win` | Windows-x64-NSIS-Installer |
 
 Die [fokussierten Verarbeitungstests](../../tests/processing.test.ts) enthalten
-19 Faelle. Ein [Worker-Integrationstest](../../tests/worker.test.ts) prueft
+23 Faelle. Ein [Worker-Integrationstest](../../tests/worker.test.ts) prueft
 zusaetzlich die gebaute CommonJS-Datei mit echten Worker-Nachrichten.
 Der lokale PIM-Test wird in CI explizit uebersprungen, wenn die nicht
 versionierte Beispieldatei fehlt. Es wird keine prozentuale Testabdeckung
@@ -82,3 +82,20 @@ geprueft: Ausfuehren trotz aktiver Spaltensuche, Treffer- und Fehleranzeige,
 vorherige manuelle Abwahl, idempotente Wiederholung, Nachrichteninhalt,
 unveraenderte zweite Tabelle, inaktive Ersatzregeln, Reset beim Blattwechsel,
 Exportinvalidierung, leere Eingabe und Exportsperre ohne verbleibende Spalten.
+
+## Erweiterung: Spaltenbezeichnungen umbenennen
+
+Vier weitere Tests pruefen die beiden Beispielnamen, mehrfache Vorkommen,
+woertliche Ersetzung, Gross-/Kleinschreibung, neue Headerkonflikte, ungueltige
+Regeln und CSV-Codierungsgrenzen. Ein CSV-/Excel-ZIP-Test verifiziert
+umbenannte Kopfzeilen bei unveraenderten Daten, Medienpfaden und Originalen.
+Die Regeln bleiben blattbezogen; Wechseln und Entfernen der Regel wird
+ebenfalls geprueft. Der gebaute Worker prueft Umbenennung und Datenersetzung
+gemeinsam ueber die Nachrichtenschnittstelle.
+
+Der Renderer wurde im integrierten Browser mit simulierter Desktop-API
+geprueft: konsistente neue Bezeichnungen, unveraenderte Datenvorschau,
+Spaltensuche, Mehrfachentfernung anhand neuer Namen, Konfliktsperre und
+deren Aufloesung durch Abwaehlen, Blattgrenzen, Zuruecksetzen,
+nicht kumulative Anwendung und Invalidierung der Exportfreigabe.
+Kein erneuter nativer Installationslauf ist damit nachgewiesen.

@@ -35,6 +35,7 @@ export interface Selection {
   columns: number[];
   csv?: CsvOptions;
   replacements?: ColumnReplacement[];
+  headerReplacement?: string;
 }
 
 export interface ReferenceReport {

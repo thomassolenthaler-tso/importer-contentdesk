@@ -11,6 +11,9 @@ related_docs: [../../README.md, ../03-implementation/testing-strategy.md]
 
 ## Unreleased - 2026-12-15
 
+- `-ecommerce` in Spaltenbezeichnungen je Tabelle durch eine neue Kennung ersetzen.
+- Vorschau, Spaltensuche, Mehrfachentfernung und Export verwenden dieselben neuen Namen.
+- Neue Headerkonflikte und nicht darstellbare CSV-Bezeichnungen werden abgelehnt.
 - Mehrere Spalten per komma- oder zeilengetrennter Namensliste abwaehlen.
 - Exakter Headerabgleich mit Rueckmeldung zu Treffern und unbekannten Namen.
 - Frei konfigurierbare Ersatztexte je Spalte und Arbeitsblatt ergaenzt.

@@ -50,6 +50,18 @@
         </label>
         <button id="reanalyze">Einstellungen anwenden / bestätigen</button>
       </fieldset>
+      <fieldset id="header-editor">
+        <legend>Spaltenbezeichnungen umbenennen</legend>
+        <label>Neuer Wert statt ecommerce (ohne führenden Bindestrich)
+          <input id="header-replacement" type="text" placeholder="z. B. sgbttt" aria-describedby="header-help">
+        </label>
+        <button id="header-apply">Umbenennung anwenden</button>
+        <button id="header-reset">Umbenennung zurücksetzen</button>
+      </fieldset>
+      <p id="header-help" class="muted">Ersetzt jedes „-ecommerce“ im Spaltennamen der aktuellen Tabelle / des aktuellen Blatts.
+        Beispiel: description-de_CH-ecommerce → description-de_CH-sgbttt. Zellwerte und Medienpfade bleiben unverändert.</p>
+      <p id="header-state" class="muted" role="status" aria-live="polite"></p>
+      <div id="header-conflicts" class="notice" role="alert" hidden></div>
       <fieldset id="replacement-editor">
         <legend>Spaltenwerte ersetzen</legend>
         <label>Spalte
@@ -73,7 +85,7 @@
         <button id="remove-columns">Spalten abwählen</button>
       </fieldset>
       <p id="column-list-help" class="muted">Gilt nur für die aktuelle Tabelle / das aktuelle Blatt.
-        Exakte Namen mit Groß-/Kleinschreibung; keine Platzhalter. Die Spaltensuche schränkt diese Aktion nicht ein.</p>
+        Exakte angezeigte Namen mit Groß-/Kleinschreibung; keine Platzhalter. Die Spaltensuche schränkt diese Aktion nicht ein.</p>
       <p id="column-list-result" class="muted" role="status" aria-live="polite"></p>
       <div class="editor">
         <aside>

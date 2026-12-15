@@ -3,7 +3,7 @@ title: Ecommerce-Kennung in Spaltenbezeichnungen ersetzen
 version: 1.0
 last_updated: 2026-12-15
 author: Projektteam
-status: review
+status: approved
 related_docs: [import-file-cleaner-design.md, ../06-tutorials/getting-started.md]
 ---
 

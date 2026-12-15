@@ -47,6 +47,36 @@ Die Vorschau zeigt hoechstens 50 ausgewaehlte Spalten, zehn Datenzeilen und
 500 Zeichen je Zelle. Die eigentliche Filterung verarbeitet alle ausgewaehlten
 Spalten und alle Zeilen.
 
+### Ecommerce-Kennung in Spaltenbezeichnungen ersetzen
+
+Im Bereich **Spaltenbezeichnungen umbenennen** den neuen Wert ohne
+fuehrenden Bindestrich eingeben, zum Beispiel `sgbttt`. Anschliessend
+**Umbenennung anwenden** anklicken:
+
+| Original | Neue Bezeichnung |
+|---|---|
+| `description-de_CH-ecommerce` | `description-de_CH-sgbttt` |
+| `email-ecommerce` | `email-sgbttt` |
+
+Jedes exakte Vorkommen von `-ecommerce` wird ersetzt, auch innerhalb eines
+Namens. Die Regel gilt nur fuer die aktuelle Tabelle beziehungsweise das
+aktuelle Excel-Blatt. Zellwerte, Medienpfade und die Auswahl bleiben
+unveraendert. Suche, Checkboxen, Ersatzwert-Spaltenwahl und Vorschau zeigen
+die neuen Namen. Die Mehrfachentfernung verwendet ebenfalls diese Namen.
+
+**Umbenennung zuruecksetzen** stellt die Originalnamen wieder her.
+Wiederholtes Anwenden bezieht sich immer auf die Originalnamen. Neue
+gleichnamige Exportspalten werden gemeldet und sperren den Export; zur
+Aufloesung den Ersatztext aendern oder betroffene Spalten abwaehlen.
+Bereits im Original gleichnamige Spalten bleiben erlaubt.
+
+Angewendete Regeln bleiben beim Blattwechsel erhalten. Nicht angewendete
+Eingaben sperren Pruefung und Export; Tabellenwechsel verwirft den Entwurf.
+Eine neue Quelle oder erneute CSV-Analyse setzt die Regeln zurueck.
+Nach dem Anwenden die Medienpruefung erneut ausfuehren. Leere Eingaben,
+fuehrende Bindestriche und Zeilenumbrueche sind nicht erlaubt. Nicht in der
+CSV-Codierung darstellbare neue Namen werden mit Fehlermeldung abgelehnt.
+
 ### Mehrere Spalten per Textliste entfernen
 
 Im Bereich **Mehrere Spalten entfernen** eine Liste einfuegen, zum Beispiel:
@@ -59,7 +89,8 @@ contentLocation-groups, contentLocation-products, contentLocation-product_models
 **Spalten abwaehlen** entfernt die Treffer aus der Auswahl der aktuellen
 Tabelle beziehungsweise des aktuellen Excel-Blatts. Andere Spalten bleiben
 unveraendert. Kommas und Zeilenumbrueche trennen die Namen. Umgebende
-Leerzeichen und doppelte Eingaben werden ignoriert. Der Abgleich ist exakt
+Leerzeichen und doppelte Eingaben werden ignoriert. Der Abgleich verwendet
+die angezeigten Namen nach einer eventuellen Umbenennung, ist exakt
 und beachtet Gross-/Kleinschreibung. Gleichnamige Spalten werden alle
 abgewaehlt; Teilnamen, Regex und Platzhalter werden nicht ausgewertet.
 

@@ -1,4 +1,5 @@
 import { copyFile, mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { headerReplacementError, headerConflicts } from "../shared/header-renaming.ts";
 import { basename, extname, join } from "node:path";
 import { normalizeReference, openArchive, extractEntry, writeArchive, type OutputTable } from "./archive.ts";
 import {
@@ -163,6 +164,14 @@ export async function prepare(
     )) {
       throw new Error("Ungültige Ersatzregeln: Jede vorhandene Spalte darf genau einen Ersatztext erhalten.");
     }
+    if (selection.headerReplacement !== undefined) {
+      const error = headerReplacementError(selection.headerReplacement);
+      if (error) throw new Error(error);
+      const conflicts = headerConflicts(table.headers, selection.columns, selection.headerReplacement);
+      if (conflicts.length) {
+        throw new Error(`Namenskonflikt in ${table.sourceName}${table.sheetName ? ` / ${table.sheetName}` : ""}: ${conflicts.join(", ")}`);
+      }
+    }
     selected.set(selection.tableId, { ...selection, columns: [...selection.columns].sort((a, b) => a - b) });
   }
   const byPath = new Map<string, string[]>();
@@ -206,7 +215,7 @@ export async function prepare(
       const selection = selected.get(table.id)!;
       await filterCsv(file.path, path, table.csv!, selection.columns, visit, (count) =>
         progress({ phase: "prepare", detail: `${file.name}: ${count.toLocaleString("de-CH")} Zeilen` }),
-      new Map(selection.replacements?.map((rule) => [rule.column, rule.value])));
+      new Map(selection.replacements?.map((rule) => [rule.column, rule.value])), selection.headerReplacement);
     } else {
       const workbook = await readWorkbook(file.path);
       const choices = new Map(file.tableIds.map((id) => {
@@ -217,7 +226,15 @@ export async function prepare(
         const table = manifest.analysis.tables.find((candidate) => candidate.id === id)!;
         return [table.sheetName!, new Map(selected.get(id)!.replacements?.map((rule) => [rule.column, rule.value]))];
       }));
-      await writeWorkbook(filterWorkbook(workbook, choices, visit, replacements), path);
+      const headerReplacements = new Map<string, string>();
+      for (const id of file.tableIds) {
+        const value = selected.get(id)!.headerReplacement;
+        if (value !== undefined) {
+          const table = manifest.analysis.tables.find((candidate) => candidate.id === id)!;
+          headerReplacements.set(table.sheetName!, value);
+        }
+      }
+      await writeWorkbook(filterWorkbook(workbook, choices, visit, replacements, headerReplacements), path);
     }
     outputTables.push({ path, archiveName });
   }

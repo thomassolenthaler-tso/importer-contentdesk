@@ -2,6 +2,7 @@ import type {
   ActionResult, Analysis, CsvEncoding, CsvOptions, DesktopApi, ReferenceReport, Selection, TableInfo,
 } from "../shared/contracts.ts";
 import { matchColumnList } from "./column-list.ts";
+import { renameHeader, headerReplacementError, headerConflicts } from "../shared/header-renaming.ts";
 
 declare global { interface Window { cleaner: DesktopApi } }
 
@@ -28,13 +29,16 @@ const applyReplacement = element<HTMLButtonElement>("replacement-apply");
 const removeReplacement = element<HTMLButtonElement>("replacement-remove");
 const columnList = element<HTMLTextAreaElement>("column-list");
 const columnListResult = element("column-list-result");
+const headerReplacementInput = element<HTMLInputElement>("header-replacement");
 let analysis: Analysis | null = null;
 let report: ReferenceReport | null = null;
 let working = false;
 let csvDirty = false;
 let replacementDirty = false;
+let headerReplacementDirty = false;
 const choices = new Map<string, Set<number>>();
 const replacements = new Map<string, Map<number, string>>();
+const headerReplacements = new Map<string, string>();
 const overrides: Record<string, CsvOptions> = {};
 
 const bytes = (value: number): string => {
@@ -52,6 +56,10 @@ function currentTable(): TableInfo | undefined {
   return analysis?.tables.find((table) => table.id === tableSelect.value);
 }
 
+function displayedHeaders(table: TableInfo): string[] {
+  return table.headers.map((header) => renameHeader(header, headerReplacements.get(table.id)));
+}
+
 function updateButtons(): void {
   document.querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
     "#workspace button, #workspace input, #workspace select, #workspace textarea",
@@ -59,10 +67,24 @@ function updateButtons(): void {
   applyReplacement.disabled = working || replacementColumn.value === "";
   removeReplacement.disabled = working || replacementColumn.value === "" ||
     !replacements.get(tableSelect.value)?.has(Number(replacementColumn.value));
+  const conflicts = (analysis?.tables ?? []).flatMap((table) => {
+    const names = headerConflicts(table.headers, choices.get(table.id) ?? [], headerReplacements.get(table.id));
+    return names.length ? [`${table.sourceName}${table.sheetName ? ` / ${table.sheetName}` : ""}: ${names.join(", ")}`] : [];
+  });
+  element("header-conflicts").textContent = `Neue gleichnamige Exportspalten – bitte Regel ändern oder betroffene Spalten abwählen:\n${conflicts.join("\n")}`;
+  element("header-conflicts").hidden = !conflicts.length;
+  const headerRule = headerReplacements.get(tableSelect.value);
+  element<HTMLButtonElement>("header-reset").disabled = working || (headerRule === undefined && !headerReplacementDirty);
+  element("header-state").textContent = headerReplacementDirty
+    ? "Noch nicht angewendet. Bitte Umbenennung anwenden oder zurücksetzen."
+    : headerRule === undefined ? "Keine Umbenennung aktiv."
+      : `Aktive Umbenennung: -ecommerce → -${headerRule}. Die Originalnamen bleiben zum Zurücksetzen erhalten.`;
   openButton.disabled = working;
-  prepareButton.disabled = working || !analysis || csvDirty || replacementDirty || analysis.tables.some((table) =>
+  prepareButton.disabled = working || !analysis || csvDirty || replacementDirty || headerReplacementDirty ||
+    conflicts.length > 0 || analysis.tables.some((table) =>
     table.needsCsvConfirmation || (table.headers.length > 0 && !choices.get(table.id)?.size));
-  saveButton.disabled = working || !report || csvDirty || replacementDirty || (report.issueCount > 0 && !acceptIssues.checked);
+  saveButton.disabled = working || !report || csvDirty || replacementDirty || headerReplacementDirty ||
+    conflicts.length > 0 || (report.issueCount > 0 && !acceptIssues.checked);
   acceptIssues.disabled = working;
   cancelButton.hidden = !working;
   progress.hidden = !working;
@@ -80,6 +102,8 @@ function reset(): void {
   analysis = null;
   choices.clear();
   replacements.clear();
+  headerReplacements.clear();
+  headerReplacementDirty = false;
   replacementDirty = false;
   for (const key of Object.keys(overrides)) delete overrides[key];
   csvDirty = false;
@@ -117,7 +141,7 @@ function renderPreview(table: TableInfo): void {
   const heading = document.createElement("tr");
   for (const index of shown) {
     const cell = document.createElement("th");
-    cell.textContent = table.headers[index] || `Spalte ${index + 1}`;
+    cell.textContent = renameHeader(table.headers[index]!, headerReplacements.get(table.id)) || `Spalte ${index + 1}`;
     heading.append(cell);
   }
   head.append(heading);
@@ -144,7 +168,7 @@ function renderColumns(): void {
   target.replaceChildren();
   const selected = choices.get(table.id)!;
   const term = search.value.toLocaleLowerCase();
-  for (const [index, header] of table.headers.entries()) {
+  for (const [index, header] of displayedHeaders(table).entries()) {
     if (!header.toLocaleLowerCase().includes(term)) continue;
     const label = document.createElement("label");
     label.className = "column";
@@ -179,15 +203,22 @@ function renderTable(): void {
   search.value = "";
   columnList.value = "";
   columnListResult.textContent = "";
+  headerReplacementInput.value = headerReplacements.get(table.id) ?? "";
+  headerReplacementDirty = false;
+  renderReplacementOptions(table);
+  loadReplacement();
+  renderColumns();
+}
+
+function renderReplacementOptions(table: TableInfo, selectedColumn = ""): void {
   replacementColumn.replaceChildren();
-  for (const [index, header] of table.headers.entries()) {
+  for (const [index, header] of displayedHeaders(table).entries()) {
     const option = document.createElement("option");
     option.value = String(index);
     option.textContent = `${index + 1}. ${header || "(ohne Überschrift)"}`;
     replacementColumn.append(option);
   }
-  loadReplacement();
-  renderColumns();
+  if (selectedColumn !== "") replacementColumn.value = selectedColumn;
 }
 
 function renderReplacementRules(): void {
@@ -197,7 +228,7 @@ function renderReplacementRules(): void {
   if (!table) return;
   for (const [column, value] of replacements.get(table.id) ?? []) {
     const item = document.createElement("li");
-    item.textContent = `${column + 1}. ${table.headers[column] || "(ohne Überschrift)"} → ${value === "" ? "(leerer Text)" : JSON.stringify(value)}${choices.get(table.id)?.has(column) ? "" : " — inaktiv: Spalte abgewählt"}`;
+    item.textContent = `${column + 1}. ${renameHeader(table.headers[column]!, headerReplacements.get(table.id)) || "(ohne Überschrift)"} → ${value === "" ? "(leerer Text)" : JSON.stringify(value)}${choices.get(table.id)?.has(column) ? "" : " — inaktiv: Spalte abgewählt"}`;
     list.append(item);
   }
 }
@@ -216,6 +247,8 @@ function loadReplacement(): void {
 function renderAnalysis(value: Analysis, keepChoices = false): void {
   analysis = value;
   replacements.clear();
+  headerReplacements.clear();
+  headerReplacementDirty = false;
   replacementDirty = false;
   csvDirty = false;
   invalidate();
@@ -272,7 +305,7 @@ columnList.addEventListener("input", () => { columnListResult.textContent = ""; 
 element("remove-columns").addEventListener("click", () => {
   const table = currentTable();
   if (!table) return;
-  const result = matchColumnList(table.headers, columnList.value);
+  const result = matchColumnList(displayedHeaders(table), columnList.value);
   if (!result.requestedCount) {
     columnListResult.textContent = "Bitte mindestens einen Spaltennamen eingeben.";
     return;
@@ -288,6 +321,41 @@ element("remove-columns").addEventListener("click", () => {
     renderReplacementRules();
   }
   columnListResult.textContent = `${result.indices.length} passende Spalte(n), ${removed} neu abgewählt.${result.missing.length ? `\nNicht gefunden: ${result.missing.join(", ")}` : ""}`;
+});
+
+function renderHeaderChange(table: TableInfo): void {
+  renderReplacementOptions(table, replacementColumn.value);
+  renderColumns();
+  renderReplacementRules();
+  columnListResult.textContent = "";
+  invalidate();
+}
+
+headerReplacementInput.addEventListener("input", () => {
+  headerReplacementDirty = true;
+  invalidate();
+});
+element("header-apply").addEventListener("click", () => {
+  const table = currentTable();
+  if (!table) return;
+  const value = headerReplacementInput.value.trim();
+  const error = headerReplacementError(value);
+  if (error) {
+    element("header-state").textContent = error;
+    return;
+  }
+  headerReplacements.set(table.id, value);
+  headerReplacementInput.value = value;
+  headerReplacementDirty = false;
+  renderHeaderChange(table);
+});
+element("header-reset").addEventListener("click", () => {
+  const table = currentTable();
+  if (!table) return;
+  headerReplacements.delete(table.id);
+  headerReplacementInput.value = "";
+  headerReplacementDirty = false;
+  renderHeaderChange(table);
 });
 
 replacementColumn.addEventListener("change", loadReplacement);
@@ -334,7 +402,7 @@ applyCsv.addEventListener("click", async () => {
     renderAnalysis(result.value);
     status(result.value.tables.some((table) => table.csvError)
       ? "CSV-Lesefehler besteht weiterhin. Bitte Einstellungen und Quelldatei prüfen."
-      : "CSV-Einstellungen übernommen. Spaltenauswahl und Ersatzregeln wurden zurückgesetzt.");
+      : "CSV-Einstellungen übernommen. Spaltenauswahl, Ersatzregeln und Umbenennungen wurden zurückgesetzt.");
   } else {
     csvDirty = true;
     invalidate();
@@ -373,6 +441,7 @@ prepareButton.addEventListener("click", async () => {
   const selections: Selection[] = analysis.tables.map((table) => ({
     tableId: table.id, columns: [...choices.get(table.id)!], csv: table.csv,
     replacements: [...(replacements.get(table.id) ?? [])].map(([column, value]) => ({ column, value })),
+    headerReplacement: headerReplacements.get(table.id),
   }));
   const result = await perform("Spalten filtern und Medienreferenzen prüfen …", () => window.cleaner.prepare(selections));
   if (result.ok) {

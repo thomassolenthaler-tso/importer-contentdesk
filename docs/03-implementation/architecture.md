@@ -28,6 +28,7 @@ Electron-Laufzeit mit; Endnutzer brauchen kein installiertes Node.js.
 | [preload/index.ts](../../src/preload/index.ts) | Eng begrenzte typisierte IPC-API |
 | [renderer/index.ts](../../src/renderer/index.ts) | Spaltenwahl, begrenzte Vorschau, CSV-Einstellungen, Referenzbestaetigung |
 | [shared/contracts.ts](../../src/shared/contracts.ts) | Gemeinsame Auftrags- und Ergebnistypen |
+| [shared/header-renaming.ts](../../src/shared/header-renaming.ts) | Gemeinsame Headerumbenennung, Eingabe- und Konfliktpruefung |
 | [processing/worker.ts](../../src/processing/worker.ts) | Isolierte Ausfuehrung und Fortschrittsmeldungen |
 | [processing/jobs.ts](../../src/processing/jobs.ts) | Analyse, Arbeitskopien, Filterauftraege, Referenzinventar |
 | [processing/tables.ts](../../src/processing/tables.ts) | CSV-Streams und Excel-Datenadapter |

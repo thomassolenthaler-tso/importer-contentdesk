@@ -1,4 +1,5 @@
 import { createReadStream, createWriteStream } from "node:fs";
+import { renameHeader } from "../shared/header-renaming.ts";
 import { open, stat, readFile, writeFile } from "node:fs/promises";
 import { Transform, Readable, type TransformCallback } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -127,6 +128,12 @@ export async function inspectCsv(path: string, id: string, name: string, overrid
   };
 }
 
+function assertCsvText(value: string, encoding: CsvEncoding, label: string): void {
+  if (iconv.decode(iconv.encode(value, codec(encoding)), codec(encoding), { stripBOM: false }) !== value) {
+    throw new Error(`${label} ist in ${encoding} nicht verlustfrei darstellbar. Bitte UTF-8 verwenden.`);
+  }
+}
+
 export async function filterCsv(
   source: string,
   target: string,
@@ -135,12 +142,11 @@ export async function filterCsv(
   visit: (value: string) => void,
   onRows: (count: number) => void,
   replacements: ReadonlyMap<number, string> = new Map(),
+  headerReplacement?: string,
 ): Promise<void> {
   for (const column of columns) {
     const value = replacements.get(column);
-    if (value !== undefined && iconv.decode(iconv.encode(value, codec(options.encoding)), codec(options.encoding), { stripBOM: false }) !== value) {
-      throw new Error(`Ersatztext für Spalte ${column + 1} ist in ${options.encoding} nicht verlustfrei darstellbar. Bitte UTF-8 verwenden.`);
-    }
+    if (value !== undefined) assertCsvText(value, options.encoding, `Ersatztext für Spalte ${column + 1}`);
   }
   const file = await open(source, "r");
   const buffer = Buffer.alloc(65536);
@@ -156,7 +162,12 @@ export async function filterCsv(
       if (columns.some((index) => index >= row.length)) {
         throw new Error("CSV-Spalten haben sich verändert. Bitte erneut analysieren.");
       }
-      const values = columns.map((index) => rows > 0 ? replacements.get(index) ?? row[index]! : row[index]!);
+      const values = columns.map((index) => {
+        if (rows > 0) return replacements.get(index) ?? row[index]!;
+        const header = renameHeader(row[index]!, headerReplacement);
+        if (header !== row[index]) assertCsvText(header, options.encoding, `Spaltenbezeichnung ${index + 1}`);
+        return header;
+      });
       if (rows++ > 0) values.forEach(visit);
       if (rows % 2000 === 0) onRows(rows);
       yield values;
@@ -223,6 +234,7 @@ export function filterWorkbook(
   choices: Map<string, number[]>,
   visit: (value: string) => void,
   replacements: ReadonlyMap<string, ReadonlyMap<number, string>> = new Map(),
+  headerReplacements: ReadonlyMap<string, string> = new Map(),
 ): XLSX.WorkBook {
   const output = XLSX.utils.book_new();
   for (const name of workbook.SheetNames) {
@@ -242,6 +254,9 @@ export function filterWorkbook(
       }
       if (cell?.t === "e") throw new Error(`Excel-Fehlerwert: ${name}!${XLSX.utils.encode_cell({ r: rowIndex, c: column })}`);
       const value = row[column] ?? null;
+      if (rowIndex === 0 && typeof value === "string") {
+        return renameHeader(value, headerReplacements.get(name));
+      }
       if (rowIndex > 0 && value !== null) visit(String(value));
       return value;
     }));

@@ -15,6 +15,7 @@ Keine Cloud-Verarbeitung und kein Backend.
 - ZIP, CSV, XLSX und XLS oeffnen.
 - Pro Tabelle oder Arbeitsblatt Spalten suchen und auswaehlen.
 - Mehrere Spalten durch Einfuegen einer Namensliste auf einmal entfernen.
+- `-ecommerce` in Spaltenbezeichnungen durch eine eigene Kennung ersetzen.
 - Alle Datenwerte einzelner Spalten durch frei waehlbaren Text ersetzen.
 - Vorschau und explizite Pruefung der Medienreferenzen.
 - Nur referenzierte Medien behalten; Originaldateien bleiben unveraendert.

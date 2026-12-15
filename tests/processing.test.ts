@@ -13,6 +13,89 @@ import { openArchive, validateArchivePath } from "../src/processing/archive.ts";
 import { csvRows } from "../src/processing/tables.ts";
 import type { Analysis, Selection } from "../src/shared/contracts.ts";
 import { matchColumnList } from "../src/renderer/column-list.ts";
+import { renameHeader, headerConflicts, headerReplacementError } from "../src/shared/header-renaming.ts";
+
+test("Spaltenumbenennung: wörtliche Teilzeichenfolge, alle Vorkommen und exakte Schreibweise", () => {
+  assert.equal(renameHeader("description-de_CH-ecommerce", "sgbttt"), "description-de_CH-sgbttt");
+  assert.equal(renameHeader("email-ecommerce", "sgbttt"), "email-sgbttt");
+  assert.equal(renameHeader("name-ecommerce-extra-ecommerce", "sgbttt"), "name-sgbttt-extra-sgbttt");
+  assert.equal(renameHeader("email-ECOMMERCE", "sgbttt"), "email-ECOMMERCE");
+  assert.equal(renameHeader("ecommerce"), "ecommerce");
+  assert.equal(renameHeader("email-ecommerce", "$&"), "email-$&");
+  assert.equal(renameHeader("email-ecommerce"), "email-ecommerce");
+});
+
+test("Neue Headerkonflikte nur zwischen unterschiedlichen Originalnamen in behaltenen Spalten", () => {
+  const headers = ["email-ecommerce", "email-sgbttt", "email-ecommerce"];
+  assert.deepEqual(headerConflicts(headers, [0, 1, 2], "sgbttt"), ["email-sgbttt"]);
+  assert.deepEqual(headerConflicts(headers, [0, 2], "sgbttt"), []);
+  assert.deepEqual(headerConflicts(headers, [0, 1, 2]), []);
+  assert.equal(headerReplacementError("sgbttt"), undefined);
+  for (const invalid of ["", "-sgbttt", " sgbttt", "sgbttt ", "sgb\ntext", "sgb\0text", null, 42]) {
+    assert.ok(headerReplacementError(invalid));
+  }
+});
+
+test("CSV und Excel: umbenannte Kopfzeilen, unveränderte Daten und Medien; Regel bleibt blattbezogen", async () => {
+  await fixture(async (root, work) => {
+    const source = join(root, "source.zip");
+    const headers = ["sku", "description-de_CH-ecommerce", "email-ecommerce", "image-ecommerce", "omit-ecommerce"];
+    const values = ["001", "Wert-ecommerce", "test-ecommerce@example.test", "files/image-ecommerce.jpg", "weg"];
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([headers, values]), "A");
+    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([headers, values]), "B");
+    await zipFixture(source, {
+      "data.csv": `${headers.join(";")}\r\n${values.join(";")}\r\n`,
+      "data.xlsx": XLSX.write(book, { type: "buffer", bookType: "xlsx" }),
+      "files/image-ecommerce.jpg": "unchanged media",
+    });
+    const original = await readFile(source);
+    const analysis = await analyze(source, work);
+    const selected = selections(analysis, [0, 1, 2, 3]);
+    for (const selection of selected) {
+      const table = analysis.tables.find((candidate) => candidate.id === selection.tableId)!;
+      if (table.sheetName !== "B") selection.headerReplacement = "sgbttt";
+    }
+    const report = await prepare(source, work, selected);
+    assert.equal(report.keptFiles, 1);
+    assert.equal(report.issueCount, 0);
+    const target = join(root, "result.zip");
+    await exportPrepared(source, work, target);
+    const files = await archiveFiles(target);
+    const renamed = ["sku", "description-de_CH-sgbttt", "email-sgbttt", "image-sgbttt"];
+    assert.equal(files.get("data.csv")!.toString(), `${renamed.join(";")}\r\n${values.slice(0, 4).join(";")}\r\n`);
+    const output = XLSX.read(files.get("data.xlsx"), { type: "buffer" });
+    assert.deepEqual(XLSX.utils.sheet_to_json(output.Sheets.A!, { header: 1 }), [renamed, values.slice(0, 4)]);
+    assert.deepEqual(XLSX.utils.sheet_to_json(output.Sheets.B!, { header: 1 }), [headers.slice(0, 4), values.slice(0, 4)]);
+    assert.equal(files.get("files/image-ecommerce.jpg")!.toString(), "unchanged media");
+    assert.deepEqual(await readFile(source), original);
+    for (const selection of selected) selection.headerReplacement = "other";
+    await prepare(source, work, selected);
+    assert.match((await readFile(join(work, "filtered-0.csv"), "utf8")), /description-de_CH-other;email-other/);
+    for (const selection of selected) delete selection.headerReplacement;
+    await prepare(source, work, selected);
+    assert.match((await readFile(join(work, "filtered-0.csv"), "utf8")), /description-de_CH-ecommerce;email-ecommerce/);
+  });
+});
+
+test("Worker-Validierung: Headerkonflikte, ungültige Regeln und nicht darstellbare neue CSV-Namen", async () => {
+  await fixture(async (root, work) => {
+    const source = join(root, "source.csv");
+    await writeFile(source, iconv.encode("email-ecommerce;email-sgbttt\nalt;Grüezi\n", "win1252"));
+    const analysis = await analyze(source, work, undefined, { "file-0": { encoding: "win1252", delimiter: ";" } });
+    const selected = selections(analysis);
+    selected[0]!.headerReplacement = "sgbttt";
+    await assert.rejects(prepare(source, work, selected), /Namenskonflikt.*email-sgbttt/);
+    selected[0]!.columns = [0];
+    await prepare(source, work, selected);
+    for (const invalid of ["", "-sgbttt", "value\nbad", null, 42]) {
+      const request = JSON.parse(JSON.stringify([{ ...selected[0], headerReplacement: invalid }]));
+      await assert.rejects(prepare(source, work, request), /Bitte einen neuen Wert/);
+    }
+    selected[0]!.headerReplacement = "🌍";
+    await assert.rejects(prepare(source, work, selected), /Spaltenbezeichnung.*nicht verlustfrei/);
+  });
+});
 
 test("Spaltenliste: Kommas, Zeilenumbrüche, Leerzeichen und doppelte Namen; alle gleichnamigen Header treffen", () => {
   const headers = ["sku", "brand-groups", "brand-products", "brand-groups", "MICE_ROOM-products"];
