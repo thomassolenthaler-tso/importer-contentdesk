@@ -1,6 +1,7 @@
 import type {
   ActionResult, Analysis, CsvEncoding, CsvOptions, DesktopApi, ReferenceReport, Selection, TableInfo,
 } from "../shared/contracts.ts";
+import { matchColumnList } from "./column-list.ts";
 
 declare global { interface Window { cleaner: DesktopApi } }
 
@@ -25,6 +26,8 @@ const replacementColumn = element<HTMLSelectElement>("replacement-column");
 const replacementValue = element<HTMLTextAreaElement>("replacement-value");
 const applyReplacement = element<HTMLButtonElement>("replacement-apply");
 const removeReplacement = element<HTMLButtonElement>("replacement-remove");
+const columnList = element<HTMLTextAreaElement>("column-list");
+const columnListResult = element("column-list-result");
 let analysis: Analysis | null = null;
 let report: ReferenceReport | null = null;
 let working = false;
@@ -174,6 +177,8 @@ function renderTable(): void {
     delimiter.value = options.delimiter;
   }
   search.value = "";
+  columnList.value = "";
+  columnListResult.textContent = "";
   replacementColumn.replaceChildren();
   for (const [index, header] of table.headers.entries()) {
     const option = document.createElement("option");
@@ -261,6 +266,28 @@ element("none").addEventListener("click", () => {
   if (!table) return;
   choices.set(table.id, new Set());
   invalidate(); renderColumns(); renderReplacementRules();
+});
+
+columnList.addEventListener("input", () => { columnListResult.textContent = ""; });
+element("remove-columns").addEventListener("click", () => {
+  const table = currentTable();
+  if (!table) return;
+  const result = matchColumnList(table.headers, columnList.value);
+  if (!result.requestedCount) {
+    columnListResult.textContent = "Bitte mindestens einen Spaltennamen eingeben.";
+    return;
+  }
+  const selected = choices.get(table.id)!;
+  let removed = 0;
+  for (const index of result.indices) {
+    if (selected.delete(index)) removed++;
+  }
+  if (removed > 0) {
+    invalidate();
+    renderColumns();
+    renderReplacementRules();
+  }
+  columnListResult.textContent = `${result.indices.length} passende Spalte(n), ${removed} neu abgewählt.${result.missing.length ? `\nNicht gefunden: ${result.missing.join(", ")}` : ""}`;
 });
 
 replacementColumn.addEventListener("change", loadReplacement);

@@ -47,6 +47,30 @@ Die Vorschau zeigt hoechstens 50 ausgewaehlte Spalten, zehn Datenzeilen und
 500 Zeichen je Zelle. Die eigentliche Filterung verarbeitet alle ausgewaehlten
 Spalten und alle Zeilen.
 
+### Mehrere Spalten per Textliste entfernen
+
+Im Bereich **Mehrere Spalten entfernen** eine Liste einfuegen, zum Beispiel:
+
+```text
+brand-groups, brand-products, brand-product_models,
+contentLocation-groups, contentLocation-products, contentLocation-product_models
+```
+
+**Spalten abwaehlen** entfernt die Treffer aus der Auswahl der aktuellen
+Tabelle beziehungsweise des aktuellen Excel-Blatts. Andere Spalten bleiben
+unveraendert. Kommas und Zeilenumbrueche trennen die Namen. Umgebende
+Leerzeichen und doppelte Eingaben werden ignoriert. Der Abgleich ist exakt
+und beachtet Gross-/Kleinschreibung. Gleichnamige Spalten werden alle
+abgewaehlt; Teilnamen, Regex und Platzhalter werden nicht ausgewertet.
+
+Die Rueckmeldung nennt gefundene und neu abgewaehlte Spalten sowie nicht
+gefundene Namen. Die Spaltensuche schraenkt die Aktion nicht ein.
+Erst der Klick uebernimmt die Eingabe; danach die Medienpruefung erneut
+ausfuehren. Zur Korrektur Checkboxen oder **Alle auswaehlen** verwenden.
+Ersatzregeln fuer abgewaehlte Spalten bleiben gespeichert, sind aber inaktiv.
+Bei Tabellenwechsel oder erneuter Analyse wird das Textfeld geleert.
+Spaltennamen mit Kommas oder Zeilenumbruechen weiterhin per Checkbox bedienen.
+
 ### Alle Werte einer Spalte ersetzen
 
 Im Bereich **Spaltenwerte ersetzen** eine Spalte waehlen, den gewuenschten

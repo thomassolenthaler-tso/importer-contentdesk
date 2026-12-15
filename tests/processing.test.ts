@@ -12,6 +12,62 @@ import { analyze, prepare, exportPrepared } from "../src/processing/jobs.ts";
 import { openArchive, validateArchivePath } from "../src/processing/archive.ts";
 import { csvRows } from "../src/processing/tables.ts";
 import type { Analysis, Selection } from "../src/shared/contracts.ts";
+import { matchColumnList } from "../src/renderer/column-list.ts";
+
+test("Spaltenliste: Kommas, Zeilenumbrüche, Leerzeichen und doppelte Namen; alle gleichnamigen Header treffen", () => {
+  const headers = ["sku", "brand-groups", "brand-products", "brand-groups", "MICE_ROOM-products"];
+  assert.deepEqual(matchColumnList(headers, " brand-groups, brand-products,\r\nbrand-groups\n MICE_ROOM-products \r,,"), {
+    indices: [1, 2, 3, 4], missing: [], requestedCount: 3,
+  });
+  assert.deepEqual(headers, ["sku", "brand-groups", "brand-products", "brand-groups", "MICE_ROOM-products"]);
+});
+
+test("Spaltenliste: exakte Schreibweise statt Teilnamen, Regex oder Wildcards; leere Eingabe", () => {
+  const headers = ["sku", "brand-groups", "RECOMMEND-products", " name "];
+  assert.deepEqual(matchColumnList(headers, "brand, Brand-groups, RECOMMEND-products, *-groups, name, missing, missing"), {
+    indices: [2],
+    missing: ["brand", "Brand-groups", "*-groups", "name", "missing"],
+    requestedCount: 6,
+  });
+  assert.deepEqual(matchColumnList(headers, " ,\r\n , \t"), {
+    indices: [], missing: [], requestedCount: 0,
+  });
+});
+
+test("36 Spalten aus Namensliste werden im CSV- und Excel-ZIP entfernt; andere Werte bleiben erhalten", async () => {
+  await fixture(async (root, work) => {
+    const names = [
+      "brand", "contentLocation", "hasPart", "hasPOS", "manufacturer", "member",
+      "memberOf", "MICE_ROOM", "performer", "RECOMMEND", "seller", "workLocation",
+    ].flatMap((prefix) => ["groups", "products", "product_models"].map((suffix) => `${prefix}-${suffix}`));
+    const headers = ["sku", ...names, "categories"];
+    const data = ["001", ...names.map(() => "remove"), "sgbttt,sgbttt_aktivitaeten_erlebnisse"];
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([headers, data]), "Data");
+    const source = join(root, "source.zip");
+    await zipFixture(source, {
+      "data.csv": `${headers.join(";")}\n${data.join(";")}\n`,
+      "data.xlsx": XLSX.write(book, { type: "buffer", bookType: "xlsx" }),
+    });
+    const analysis = await analyze(source, work);
+    const selection = analysis.tables.map((table) => {
+      const matched = matchColumnList(table.headers, names.join(", "));
+      assert.equal(matched.indices.length, 36);
+      assert.deepEqual(matched.missing, []);
+      const removed = new Set(matched.indices);
+      return { tableId: table.id, columns: table.headers.map((_header, index) => index).filter((index) => !removed.has(index)) };
+    });
+    await prepare(source, work, selection);
+    const target = join(root, "result.zip");
+    await exportPrepared(source, work, target);
+    const files = await archiveFiles(target);
+    assert.equal(files.get("data.csv")!.toString(), "sku;categories\n001;sgbttt,sgbttt_aktivitaeten_erlebnisse\n");
+    const output = XLSX.read(files.get("data.xlsx"), { type: "buffer" });
+    assert.deepEqual(XLSX.utils.sheet_to_json(output.Sheets.Data!, { header: 1 }), [
+      ["sku", "categories"], ["001", "sgbttt,sgbttt_aktivitaeten_erlebnisse"],
+    ]);
+  });
+});
 
 async function fixture(callback: (root: string, workspace: string) => Promise<void>): Promise<void> {
   const root = await mkdtemp(join(tmpdir(), "cleaner-test-"));

@@ -65,6 +65,16 @@
       <p class="muted">Ein leerer Ersatzwert leert die Zellen. Überschriften bleiben unverändert.
         Regeln gelten nur für behaltene Spalten. Änderungen erfordern eine erneute Medienprüfung.</p>
       <ul id="replacement-rules"></ul>
+      <fieldset id="column-list-editor">
+        <legend>Mehrere Spalten entfernen</legend>
+        <label>Spaltennamen, getrennt durch Kommas oder Zeilenumbrüche
+          <textarea id="column-list" rows="3" placeholder="brand-groups, brand-products, brand-product_models" aria-describedby="column-list-help"></textarea>
+        </label>
+        <button id="remove-columns">Spalten abwählen</button>
+      </fieldset>
+      <p id="column-list-help" class="muted">Gilt nur für die aktuelle Tabelle / das aktuelle Blatt.
+        Exakte Namen mit Groß-/Kleinschreibung; keine Platzhalter. Die Spaltensuche schränkt diese Aktion nicht ein.</p>
+      <p id="column-list-result" class="muted" role="status" aria-live="polite"></p>
       <div class="editor">
         <aside>
           <label>Spalten suchen<input id="search" type="search" placeholder="z. B. image oder name"></label>

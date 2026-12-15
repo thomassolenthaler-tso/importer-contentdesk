@@ -11,6 +11,8 @@ related_docs: [../../README.md, ../03-implementation/testing-strategy.md]
 
 ## Unreleased - 2026-12-15
 
+- Mehrere Spalten per komma- oder zeilengetrennter Namensliste abwaehlen.
+- Exakter Headerabgleich mit Rueckmeldung zu Treffern und unbekannten Namen.
 - Frei konfigurierbare Ersatztexte je Spalte und Arbeitsblatt ergaenzt.
 - Vorschau, CSV-/Excel-Export und Medienreferenzen verwenden angewendete Ersatzwerte.
 - Ersatzregeln koennen auch Zellen leeren; Ueberschriften bleiben erhalten.

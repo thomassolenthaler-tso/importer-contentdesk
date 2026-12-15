@@ -14,6 +14,7 @@ Keine Cloud-Verarbeitung und kein Backend.
 
 - ZIP, CSV, XLSX und XLS oeffnen.
 - Pro Tabelle oder Arbeitsblatt Spalten suchen und auswaehlen.
+- Mehrere Spalten durch Einfuegen einer Namensliste auf einmal entfernen.
 - Alle Datenwerte einzelner Spalten durch frei waehlbaren Text ersetzen.
 - Vorschau und explizite Pruefung der Medienreferenzen.
 - Nur referenzierte Medien behalten; Originaldateien bleiben unveraendert.

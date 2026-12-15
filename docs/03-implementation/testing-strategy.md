@@ -19,7 +19,7 @@ related_docs: [architecture.md, ../04-gaps/known-issues.md]
 | `npm run package:win` | Windows-x64-NSIS-Installer |
 
 Die [fokussierten Verarbeitungstests](../../tests/processing.test.ts) enthalten
-16 Faelle. Ein [Worker-Integrationstest](../../tests/worker.test.ts) prueft
+19 Faelle. Ein [Worker-Integrationstest](../../tests/worker.test.ts) prueft
 zusaetzlich die gebaute CommonJS-Datei mit echten Worker-Nachrichten.
 Der lokale PIM-Test wird in CI explizit uebersprungen, wenn die nicht
 versionierte Beispieldatei fehlt. Es wird keine prozentuale Testabdeckung
@@ -69,3 +69,16 @@ Der Renderer wurde im integrierten Browser mit einer simulierten Desktop-API
 geprueft: angewendete Vorschau, Nachrichteninhalt, Sperre bei Entwurfswerten,
 Invalidierung des Exportergebnisses, Blattwechsel, Leeren und Entfernen.
 Dies ersetzt keinen erneuten nativen Desktop-Installationslauf.
+
+## Erweiterung: Spaltenliste
+
+Zwei reine Tests pruefen Listenzerlegung, doppelte Eingaben und Header,
+exakten Namensabgleich und unbekannte Namen. Ein Integrationstest entfernt
+die 36 Namen aus der Beispielanforderung aus CSV und Excel im selben ZIP
+und verifiziert die verbleibenden Werte.
+
+Der Renderer wurde im integrierten Browser mit simulierter Desktop-API
+geprueft: Ausfuehren trotz aktiver Spaltensuche, Treffer- und Fehleranzeige,
+vorherige manuelle Abwahl, idempotente Wiederholung, Nachrichteninhalt,
+unveraenderte zweite Tabelle, inaktive Ersatzregeln, Reset beim Blattwechsel,
+Exportinvalidierung, leere Eingabe und Exportsperre ohne verbleibende Spalten.
