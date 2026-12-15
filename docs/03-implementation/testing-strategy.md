@@ -1,0 +1,59 @@
+---
+title: Tests und Verifikationsstand
+version: 0.1.0
+last_updated: 2026-12-15
+author: Projektteam
+status: review
+related_docs: [architecture.md, ../04-gaps/known-issues.md]
+---
+
+# Tests
+
+## Automatisierte Befehle
+
+| Befehl | Prueft |
+|---|---|
+| `npm test` | CSV, Excel, Medienreferenzen, Originalschutz bei Quelldateiaenderung und PIM-Beispiel |
+| `npm run build` | Strikte TypeScript-Pruefung und Desktop-/Worker-/Renderer-Build |
+| `npm run test:large` | Echte ZIP-Ein- und Ausgabe ueber 2 GiB, SHA-256 und ZIP64, RAM unter 512 MiB |
+| `npm run package:win` | Windows-x64-NSIS-Installer |
+
+Die [fokussierten Verarbeitungstests](../../tests/processing.test.ts) enthalten
+13 Faelle. Ein [Worker-Integrationstest](../../tests/worker.test.ts) prueft
+zusaetzlich die gebaute CommonJS-Datei mit echten Worker-Nachrichten.
+Der lokale PIM-Test wird in CI explizit uebersprungen, wenn die nicht
+versionierte Beispieldatei fehlt. Es wird keine prozentuale Testabdeckung
+behauptet; es existiert keine Coverage-Messung.
+
+## Gemessener Grossarchivtest am 2026-12-15
+
+Quelle: [large-archive-test.ts](../../scripts/large-archive-test.ts).
+
+| Messwert | Ergebnis |
+|---|---|
+| Eingabearchiv | 2.165.309.852 Bytes |
+| Ausgabearchiv | 2.165.309.853 Bytes |
+| Medieninhalt | 2.165.309.440 Bytes |
+| Spitzen-RSS des Testprozesses | 127,9 MiB |
+| Laufzeit inklusive Erzeugung und Pruefung | 21,0 Sekunden |
+| SHA-256 des Medieninhalts | Identisch |
+| ZIP64-Endeintrag | Vorhanden |
+
+Der Test erzeugt und entfernt ca. 4,1 GiB temporaere Dateien. Dies ist ein
+konkreter Nachweis fuer diese Testdaten, keine allgemeine Laufzeit- oder
+Speichergarantie fuer beliebige Excel-Dateien oder Millionen Archiveintraege.
+
+## Desktop und CI
+
+Ein erfolgreicher Verarbeitungs- oder Paketierungstest ersetzt keinen
+Bedienungstest. App-Start, native Dateidialoge, Spaltenwahl, Export und
+Abbruch sind gesondert ueber die Desktop-Oberflaeche zu pruefen.
+
+Die paketierte App wurde lokal gestartet. Eine geoeffnete PIM-Datei,
+Spaltensuche, abgewaehlte Spalte und aktualisierte Vorschau wurden in der
+laufenden Oberflaeche beobachtet. Die Bedienung wurde vom Nutzer uebernommen;
+ein vollstaendiger automatisierter Desktop-Export und ein Installer-
+Installationslauf sind damit nicht nachgewiesen.
+
+Die GitHub-Workflows sind vorbereitet; ihre Ausfuehrung in GitHub wurde in
+dieser Sitzung noch nicht nachgewiesen.

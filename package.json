@@ -1,0 +1,59 @@
+{
+  "name": "import-file-cleaner",
+  "version": "0.1.0",
+  "description": "Lokaler Windows-Cleaner fuer Importarchive, CSV und Excel.",
+  "private": true,
+  "type": "module",
+  "main": "dist/main.cjs",
+  "author": "Contentdesk",
+  "license": "UNLICENSED",
+  "scripts": {
+    "build": "npm run typecheck && node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "start": "npm run build && electron .",
+    "test": "npm run build && node --test --test-isolation=none tests/processing.test.ts tests/worker.test.ts",
+    "test:large": "node --experimental-strip-types scripts/large-archive-test.ts",
+    "package:win": "npm run build && electron-builder --win nsis --x64 --publish never",
+    "package:dir": "npm run build && electron-builder --win --dir --x64 --publish never"
+  },
+  "dependencies": {
+    "@e965/xlsx": "0.20.3",
+    "csv-parse": "^7.0.3",
+    "csv-stringify": "^6.6.0",
+    "iconv-lite": "^0.7.0",
+    "yauzl": "^3.4.0",
+    "yazl": "^3.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/yauzl": "^3.0.0",
+    "@types/yazl": "^3.3.0",
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.0"
+  },
+  "build": {
+    "appId": "io.contentdesk.import-file-cleaner",
+    "productName": "Import File Cleaner",
+    "asar": true,
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false
+    },
+    "directories": { "output": "release" },
+    "files": ["dist/**/*", "package.json"],
+    "win": {
+      "target": "nsis",
+      "artifactName": "Import-File-Cleaner-${version}-Setup.${ext}",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

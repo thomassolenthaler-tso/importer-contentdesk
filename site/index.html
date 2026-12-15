@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'">
+  <title>Import File Cleaner für Windows</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="config.js" defer></script>
+  <script src="download.js" defer></script>
+</head>
+<body>
+  <main>
+    <span class="eyebrow">CONTENTDESK · WINDOWS DESKTOP</span>
+    <h1>Deine Importdateien.<br>Auf das Wesentliche reduziert.</h1>
+    <p class="lead">Spalten auswählen, ungenutzte Medien entfernen und ein neues ZIP speichern. Direkt auf deinem Windows-Rechner.</p>
+    <a id="download" class="button" hidden>Windows-Installer im neuesten Release</a>
+    <p id="download-note">Der Download-Link wird beim Deployment mit dem GitHub-Repository verbunden.</p>
+    <section>
+      <article><span>01</span><h2>Datei öffnen</h2><p>ZIP, CSV oder Excel auswählen. Die Originaldatei bleibt unverändert.</p></article>
+      <article><span>02</span><h2>Spalten wählen</h2><p>Je Tabelle und Arbeitsblatt nur die benötigten Spalten behalten.</p></article>
+      <article><span>03</span><h2>Sauber exportieren</h2><p>Medienreferenzen prüfen und nur referenzierte Dateien ins neue ZIP übernehmen.</p></article>
+    </section>
+    <aside><strong>Deine Daten bleiben lokal.</strong> Diese Webseite verarbeitet keine Importdateien. ZIP64 und Streaming sind für große Archive ausgelegt. Excel ist auf 128 MiB und 2 Millionen Zellen je Blatt begrenzt; Formeln werden durch gespeicherte Werte ersetzt.</aside>
+    <p class="fine">Windows x64. Der Installer ist derzeit nicht signiert; Windows kann eine Sicherheitswarnung anzeigen. Prüfe vor der Installation die Herkunft des Releases.</p>
+  </main>
+</body>
+</html>

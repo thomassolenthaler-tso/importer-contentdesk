@@ -1,0 +1,276 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createWriteStream } from "node:fs";
+import { mkdtemp, mkdir, writeFile, readFile, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { pipeline } from "node:stream/promises";
+import * as yazl from "yazl";
+import * as XLSX from "@e965/xlsx";
+import iconv from "iconv-lite";
+import { analyze, prepare, exportPrepared } from "../src/processing/jobs.ts";
+import { openArchive, validateArchivePath } from "../src/processing/archive.ts";
+import { csvRows } from "../src/processing/tables.ts";
+import type { Analysis, Selection } from "../src/shared/contracts.ts";
+
+async function fixture(callback: (root: string, workspace: string) => Promise<void>): Promise<void> {
+  const root = await mkdtemp(join(tmpdir(), "cleaner-test-"));
+  const workspace = join(root, "work");
+  await mkdir(workspace);
+  try { await callback(root, workspace); }
+  finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
+}
+
+async function zipFixture(path: string, files: Record<string, string | Buffer>): Promise<void> {
+  const zip = new yazl.ZipFile();
+  for (const [name, value] of Object.entries(files)) zip.addBuffer(Buffer.from(value), name);
+  const completion = pipeline(zip.outputStream, createWriteStream(path));
+  zip.end({ forceZip64Format: true, comment: "" });
+  await completion;
+}
+
+async function archiveFiles(path: string): Promise<Map<string, Buffer>> {
+  const source = await openArchive(path);
+  const files = new Map<string, Buffer>();
+  try {
+    for (const entry of source.entries) {
+      const input = await source.zip.openReadStreamPromise(entry);
+      const chunks: Buffer[] = [];
+      for await (const chunk of input) chunks.push(chunk as Buffer);
+      files.set(entry.fileName, Buffer.concat(chunks));
+    }
+  } finally { source.zip.close(); }
+  return files;
+}
+
+function selections(analysis: Analysis, columns?: number[]): Selection[] {
+  return analysis.tables.map((table) => ({
+    tableId: table.id,
+    columns: columns ?? table.headers.map((_value, index) => index),
+    csv: table.csv,
+  }));
+}
+
+test("ZIP: Spalten filtern, mehrzeilige CSV erhalten und nur referenzierte Medien bytegleich kopieren", async () => {
+  await fixture(async (root, work) => {
+    const source = join(root, "source.zip");
+    const image = Buffer.from([0, 7, 255, 18, 19, 20]);
+    await zipFixture(source, {
+      "nested/data.csv": 'sku;name;image;discard\r\n001;"Grüezi; ""Welt""\nZeile 2";files/Küche.jpg;files/remove.jpg\r\n',
+      "files/Küche.jpg": image,
+      "files/remove.jpg": "discard",
+      "unreferenced.txt": "discard",
+    });
+    const analysis = await analyze(source, work);
+    assert.equal(analysis.tables[0]!.csv!.delimiter, ";");
+    const report = await prepare(source, work, selections(analysis, [0, 1, 2]));
+    assert.equal(report.keptFiles, 1);
+    assert.equal(report.removedFiles, 2);
+    assert.equal(report.issueCount, 0);
+    const target = join(root, "result.zip");
+    await exportPrepared(source, work, target);
+    const files = await archiveFiles(target);
+    assert.deepEqual([...files.keys()].sort(), ["files/Küche.jpg", "nested/data.csv"]);
+    assert.deepEqual(files.get("files/Küche.jpg"), image);
+    assert.match(files.get("nested/data.csv")!.toString(), /^sku;name;image\r\n/);
+    const rows: string[][] = [];
+    for await (const row of csvRows(join(work, "filtered-0.csv"), analysis.tables[0]!.csv!)) rows.push(row);
+    assert.deepEqual(rows[1], ["001", 'Grüezi; "Welt"\nZeile 2', "files/Küche.jpg"]);
+    assert.equal((await archiveFiles(source)).size, 4);
+  });
+});
+
+test("Medienreferenzen werden über mehrere Tabellen vereinigt; fehlende Pfade werden gemeldet", async () => {
+  await fixture(async (root, work) => {
+    const source = join(root, "source.zip");
+    await zipFixture(source, {
+      "a.csv": "id;image\n1;files/a.jpg\n2;files/missing.jpg\n",
+      "b.csv": "id;image\n3;files/b.jpg\n4;https://example.test/remote.jpg\n",
+      "files/a.jpg": "A", "files/b.jpg": "B",
+    });
+    const analysis = await analyze(source, work);
+    const report = await prepare(source, work, selections(analysis));
+    assert.equal(report.keptFiles, 2);
+    assert.deepEqual(report.missing, ["files/missing.jpg"]);
+    assert.equal(report.issueCount, 1);
+  });
+});
+
+test("Unicode-normalisierte mehrdeutige Pfade werden nicht geraten", async () => {
+  await fixture(async (root, work) => {
+    const source = join(root, "source.zip");
+    await zipFixture(source, {
+      "a.csv": "id;image\n1;files/Küche.jpg\n",
+      "files/Küche.jpg": "A",
+      ["files/Ku\u0308che.jpg"]: "B",
+    });
+    const report = await prepare(source, work, selections(await analyze(source, work)));
+    assert.equal(report.keptFiles, 0);
+    assert.equal(report.ambiguous.length, 1);
+  });
+});
+
+test("Windows-1252 braucht Bestätigung und bleibt nach Export erhalten", async () => {
+  await fixture(async (root, work) => {
+    const source = join(root, "source.csv");
+    await writeFile(source, iconv.encode("id;name;unused\r\n001;Grüezi €;weg\r\n", "win1252"));
+    let analysis = await analyze(source, work);
+    assert.equal(analysis.tables[0]!.needsCsvConfirmation, true);
+    await assert.rejects(prepare(source, work, selections(analysis)), /erneut analysieren/);
+    analysis = await analyze(source, work, undefined, { "file-0": { encoding: "win1252", delimiter: ";" } });
+    await prepare(source, work, selections(analysis, [0, 1]));
+    const filtered = await readFile(join(work, "filtered-0.csv"));
+    assert.deepEqual(filtered, iconv.encode("id;name\r\n001;Grüezi €\r\n", "win1252"));
+  });
+});
+
+test("UTF-16LE-BOM und Tabulator werden erhalten", async () => {
+  await fixture(async (root, work) => {
+    const source = join(root, "source.csv");
+    await writeFile(source, iconv.encode("id\tname\tunused\n001\tKüche\tweg\n", "utf16le", { addBOM: true }));
+    const analysis = await analyze(source, work);
+    assert.equal(analysis.tables[0]!.csv!.encoding, "utf16le");
+    await prepare(source, work, selections(analysis, [0, 1]));
+    const filtered = await readFile(join(work, "filtered-0.csv"));
+    assert.equal(filtered.readUInt16LE(0), 0xfeff);
+    assert.equal(iconv.decode(filtered, "utf16le"), "id\tname\n001\tKüche\n");
+  });
+});
+
+test("Fehlerhafte UTF-8-Daten nach der Vorschau scheitern sichtbar statt Ersatzzeichen zu schreiben", async () => {
+  await fixture(async (root, work) => {
+    const source = join(root, "source.csv");
+    const text = `id;name\n${"1;valid\n".repeat(12_000)}`;
+    await writeFile(source, Buffer.concat([Buffer.from(text), Buffer.from([0x32, 0x3b, 0xff, 0x0a])]));
+    const analysis = await analyze(source, work);
+    await assert.rejects(prepare(source, work, selections(analysis)), /UTF-8/);
+  });
+});
+
+test("XLS: mehrere Arbeitsblätter, Zellwerte und gespeicherte Formelergebnisse als XLSX", async () => {
+  await fixture(async (root, work) => {
+    const source = join(root, "source.xls");
+    const workbook = XLSX.utils.book_new();
+    const first = XLSX.utils.aoa_to_sheet([["id", "amount", "unused"], ["001", 7, "weg"]]);
+    first["B2"] = { t: "n", v: 7, f: "3+4" };
+    XLSX.utils.book_append_sheet(workbook, first, "A");
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([["name", "active"], ["Test", true]]), "B");
+    await writeFile(source, XLSX.write(workbook, { type: "buffer", bookType: "biff8" }));
+    const analysis = await analyze(source, work);
+    assert.equal(analysis.tables.length, 2);
+    await prepare(source, work, selections(analysis, [0, 1]));
+    const target = join(root, "out.zip");
+    await exportPrepared(source, work, target);
+    const files = await archiveFiles(target);
+    assert.deepEqual([...files.keys()], ["source.xlsx"]);
+    const output = XLSX.read(files.get("source.xlsx"), { type: "buffer" });
+    assert.deepEqual(output.SheetNames, ["A", "B"]);
+    assert.equal(output.Sheets.A!["A2"].v, "001");
+    assert.equal(output.Sheets.A!["B2"].v, 7);
+    assert.equal(output.Sheets.A!["B2"].f, undefined);
+    assert.equal(output.Sheets.B!["B2"].v, true);
+    assert.equal(output.Sheets.A!["C1"], undefined);
+  });
+});
+
+test("Excel-Formel ohne gespeichertes Ergebnis blockiert den Export", async () => {
+  await fixture(async (root, work) => {
+    const source = join(root, "source.xlsx");
+    const workbook = XLSX.utils.book_new();
+    const sheet = XLSX.utils.aoa_to_sheet([["formula"], [null]]);
+    sheet["A2"] = { t: "n", f: "1+1" };
+    sheet["!ref"] = "A1:A2";
+    XLSX.utils.book_append_sheet(workbook, sheet, "A");
+    await writeFile(source, XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }));
+    const analysis = await analyze(source, work);
+    await assert.rejects(prepare(source, work, selections(analysis)), /Formel ohne/);
+  });
+});
+
+test("Leere Spaltenwahl, geänderte Quelle und unzulässige Pfade werden abgelehnt", async () => {
+  await fixture(async (root, work) => {
+    const source = join(root, "source.csv");
+    await writeFile(source, "id;name\n1;Test\n");
+    const analysis = await analyze(source, work);
+    await assert.rejects(prepare(source, work, selections(analysis, [])), /Spaltenauswahl/);
+    await writeFile(source, "id;name\n1;Changed\n");
+    await assert.rejects(prepare(source, work, selections(analysis)), /verändert/);
+    for (const name of ["../evil.csv", "x/../evil.csv", "C:/evil.csv", "/evil.csv", "x\\evil.csv"]) {
+      assert.throws(() => validateArchivePath(name), /Archivpfad/);
+    }
+  });
+});
+
+test("Mehrdeutige falsche CSV-Erkennung meldet den Lesefehler und erlaubt manuelle Korrektur", async () => {
+  await fixture(async (root, work) => {
+    const source = join(root, "source.csv");
+    await writeFile(source, "name;description,id\nTest,001\n");
+    let analysis = await analyze(source, work);
+    assert.ok(analysis.tables[0]!.csvError);
+    assert.equal(analysis.tables[0]!.needsCsvConfirmation, true);
+    await assert.rejects(prepare(source, work, selections(analysis)), /erneut analysieren/);
+    analysis = await analyze(source, work, undefined, { "file-0": { encoding: "utf8", delimiter: "," } });
+    assert.equal(analysis.tables[0]!.csvError, undefined);
+    assert.deepEqual(analysis.tables[0]!.headers, ["name;description", "id"]);
+    await prepare(source, work, selections(analysis));
+  });
+});
+
+test("Doppelte CSV-Spaltennamen und leere Datensätze bleiben positionsgetreu", async () => {
+  await fixture(async (root, work) => {
+    const source = join(root, "source.csv");
+    await writeFile(source, 'name;name;unused\n"";"";weg\nfirst;second;weg\n');
+    const analysis = await analyze(source, work);
+    await prepare(source, work, selections(analysis, [1]));
+    const rows: string[][] = [];
+    for await (const row of csvRows(join(work, "filtered-0.csv"), { encoding: "utf8", delimiter: ";" })) rows.push(row);
+    assert.deepEqual(rows, [["name"], [""], ["second"]]);
+  });
+});
+
+test("Excel-Blätter mit führenden leeren Spalten behalten die absoluten Spaltenpositionen", async () => {
+  await fixture(async (root, work) => {
+    const source = join(root, "source.xlsx");
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, {
+      B1: { t: "s", v: "id" }, C1: { t: "s", v: "name" },
+      B2: { t: "s", v: "001" }, C2: { t: "s", v: "Wert" },
+      "!ref": "B1:C2",
+    }, "Offset");
+    await writeFile(source, XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }));
+    const analysis = await analyze(source, work);
+    assert.deepEqual(analysis.tables[0]!.headers, ["", "id", "name"]);
+    await prepare(source, work, selections(analysis, [1, 2]));
+    const result = XLSX.read(await readFile(join(work, "filtered-0.xlsx")), { type: "buffer" });
+    assert.equal(result.Sheets.Offset!["A2"].v, "001");
+    assert.equal(result.Sheets.Offset!["B2"].v, "Wert");
+  });
+});
+
+test("Vorhandener kleiner PIM-Export: abgewählte Bildspalten entfernen zugehörige Medien", async (t) => {
+  const source = resolve("input", "pim-export-heidiland-2.zip");
+  try { await stat(source); }
+  catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      t.skip("Lokales Beispiel ist in dieser Umgebung nicht vorhanden.");
+      return;
+    }
+    throw error;
+  }
+  await fixture(async (root, work) => {
+    const analysis = await analyze(source, work);
+    const table = analysis.tables[0]!;
+    const sku = table.headers.indexOf("sku");
+    const image = table.headers.indexOf("image");
+    assert.ok(sku >= 0 && image >= 0);
+    const report = await prepare(source, work, selections(analysis, [sku, image]));
+    assert.equal(report.keptFiles, 1);
+    assert.equal(report.removedFiles, 5);
+    assert.equal(report.issueCount, 0);
+    const target = join(root, "out.zip");
+    await exportPrepared(source, work, target);
+    const files = await archiveFiles(target);
+    assert.equal(files.size, 2);
+    assert.ok([...files.keys()].some((name) => name.endsWith("Bild12.jpg")));
+  });
+});

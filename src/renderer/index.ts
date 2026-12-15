@@ -1,0 +1,304 @@
+import type {
+  ActionResult, Analysis, CsvEncoding, CsvOptions, DesktopApi, ReferenceReport, Selection, TableInfo,
+} from "../shared/contracts.ts";
+
+declare global { interface Window { cleaner: DesktopApi } }
+
+function element<T extends HTMLElement>(id: string): T {
+  const found = document.querySelector<T>(`#${id}`);
+  if (!found) throw new Error(`Oberflächenelement fehlt: ${id}`);
+  return found;
+}
+
+const openButton = element<HTMLButtonElement>("open");
+const tableSelect = element<HTMLSelectElement>("table");
+const search = element<HTMLInputElement>("search");
+const encoding = element<HTMLSelectElement>("encoding");
+const delimiter = element<HTMLSelectElement>("delimiter");
+const applyCsv = element<HTMLButtonElement>("reanalyze");
+const prepareButton = element<HTMLButtonElement>("prepare");
+const saveButton = element<HTMLButtonElement>("save");
+const cancelButton = element<HTMLButtonElement>("cancel");
+const acceptIssues = element<HTMLInputElement>("accept-issues");
+const progress = element<HTMLProgressElement>("progress");
+let analysis: Analysis | null = null;
+let report: ReferenceReport | null = null;
+let working = false;
+let csvDirty = false;
+const choices = new Map<string, Set<number>>();
+const overrides: Record<string, CsvOptions> = {};
+
+const bytes = (value: number): string => {
+  if (value >= 1024 ** 3) return `${(value / 1024 ** 3).toFixed(2)} GiB`;
+  if (value >= 1024 ** 2) return `${(value / 1024 ** 2).toFixed(1)} MiB`;
+  return `${(value / 1024).toFixed(1)} KiB`;
+};
+
+function status(message: string, error = false): void {
+  element("status").textContent = message;
+  element("status").parentElement?.classList.toggle("error", error);
+}
+
+function currentTable(): TableInfo | undefined {
+  return analysis?.tables.find((table) => table.id === tableSelect.value);
+}
+
+function updateButtons(): void {
+  document.querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement>(
+    "#workspace button, #workspace input, #workspace select",
+  ).forEach((control) => { control.disabled = working; });
+  openButton.disabled = working;
+  prepareButton.disabled = working || !analysis || csvDirty || analysis.tables.some((table) =>
+    table.needsCsvConfirmation || (table.headers.length > 0 && !choices.get(table.id)?.size));
+  saveButton.disabled = working || !report || csvDirty || (report.issueCount > 0 && !acceptIssues.checked);
+  acceptIssues.disabled = working;
+  cancelButton.hidden = !working;
+  progress.hidden = !working;
+}
+
+function invalidate(): void {
+  report = null;
+  element("report").hidden = true;
+  element("issue-confirmation").hidden = true;
+  acceptIssues.checked = false;
+  updateButtons();
+}
+
+function reset(): void {
+  analysis = null;
+  choices.clear();
+  for (const key of Object.keys(overrides)) delete overrides[key];
+  csvDirty = false;
+  invalidate();
+  element("workspace").hidden = true;
+  element("export-section").hidden = true;
+  element("source-name").textContent = "ZIP, CSV oder Excel auswählen. Deine Originaldatei bleibt unverändert.";
+}
+
+async function perform<T>(message: string, callback: () => Promise<ActionResult<T>>): Promise<ActionResult<T>> {
+  working = true;
+  status(message);
+  progress.removeAttribute("value");
+  updateButtons();
+  try {
+    const result = await callback();
+    if (!result.ok) status(result.error, !result.cancelled);
+    return result;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    status(message, true);
+    return { ok: false, error: message };
+  } finally {
+    working = false;
+    updateButtons();
+  }
+}
+
+function renderPreview(table: TableInfo): void {
+  const target = element<HTMLTableElement>("preview");
+  target.replaceChildren();
+  const selected = [...(choices.get(table.id) ?? [])].sort((a, b) => a - b);
+  const shown = selected.slice(0, 50);
+  const head = document.createElement("thead");
+  const heading = document.createElement("tr");
+  for (const index of shown) {
+    const cell = document.createElement("th");
+    cell.textContent = table.headers[index] || `Spalte ${index + 1}`;
+    heading.append(cell);
+  }
+  head.append(heading);
+  const body = document.createElement("tbody");
+  for (const row of table.preview) {
+    const tr = document.createElement("tr");
+    for (const index of shown) {
+      const td = document.createElement("td");
+      const value = row[index] ?? "";
+      td.textContent = value.length > 500 ? `${value.slice(0, 500)} …` : value;
+      tr.append(td);
+    }
+    body.append(tr);
+  }
+  target.append(head, body);
+  element("counts").textContent = `${selected.length} / ${table.headers.length} Spalten`;
+  element("preview").setAttribute("aria-label", "Vorschau: maximal 50 Spalten und 500 Zeichen je Zelle");
+}
+
+function renderColumns(): void {
+  const table = currentTable();
+  if (!table) return;
+  const target = element("columns");
+  target.replaceChildren();
+  const selected = choices.get(table.id)!;
+  const term = search.value.toLocaleLowerCase();
+  for (const [index, header] of table.headers.entries()) {
+    if (!header.toLocaleLowerCase().includes(term)) continue;
+    const label = document.createElement("label");
+    label.className = "column";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = selected.has(index);
+    checkbox.disabled = working;
+    checkbox.addEventListener("change", () => {
+      if (checkbox.checked) selected.add(index);
+      else selected.delete(index);
+      invalidate();
+      renderPreview(table);
+    });
+    const text = document.createElement("span");
+    text.textContent = `${index + 1}. ${header || "(ohne Überschrift)"}`;
+    label.append(checkbox, text);
+    target.append(label);
+  }
+  renderPreview(table);
+}
+
+function renderTable(): void {
+  const table = currentTable();
+  if (!table) return;
+  element("csv-options").hidden = !table.csv;
+  if (table.csv) {
+    const options = overrides[table.id] ?? table.csv;
+    encoding.value = options.encoding;
+    delimiter.value = options.delimiter;
+  }
+  search.value = "";
+  renderColumns();
+}
+
+function renderAnalysis(value: Analysis, keepChoices = false): void {
+  analysis = value;
+  csvDirty = false;
+  invalidate();
+  element("source-name").textContent = `${value.sourceName} · ${bytes(value.sourceBytes)} · ${value.tables.length} Tabelle(n) · ${value.mediaCount} weitere Datei(en)`;
+  element("workspace").hidden = false;
+  element("export-section").hidden = false;
+  element("warnings").textContent = value.warnings.join("\n");
+  element("warnings").hidden = !value.warnings.length;
+  tableSelect.replaceChildren();
+  for (const table of value.tables) {
+    if (!keepChoices || !choices.has(table.id)) {
+      choices.set(table.id, new Set(table.headers.map((_header, index) => index)));
+    } else {
+      choices.set(table.id, new Set([...choices.get(table.id)!].filter((column) => column < table.headers.length)));
+    }
+    if (table.csv) overrides[table.id] = { ...table.csv };
+    const option = document.createElement("option");
+    option.value = table.id;
+    option.textContent = `${table.sourceName}${table.sheetName ? ` → ${table.sheetName}` : ""}${table.needsCsvConfirmation ? " ⚠ CSV-Einstellungen bestätigen" : ""}`;
+    tableSelect.append(option);
+  }
+  renderTable();
+  updateButtons();
+}
+
+openButton.addEventListener("click", async () => {
+  const result = await perform("Quelldatei auswählen und analysieren …", () => window.cleaner.open());
+  if (result.ok && result.value) {
+    choices.clear();
+    for (const key of Object.keys(overrides)) delete overrides[key];
+    renderAnalysis(result.value);
+    status(result.value.tables.some((table) => table.csvError)
+      ? "CSV-Lesefehler. Bitte die angezeigten Einstellungen korrigieren; Export ist gesperrt."
+      : "Analyse abgeschlossen. Wähle die Spalten aus, die erhalten bleiben sollen.");
+  } else if (!result.ok) reset();
+  else status("Dateiauswahl abgebrochen.");
+});
+tableSelect.addEventListener("change", renderTable);
+search.addEventListener("input", renderColumns);
+element("all").addEventListener("click", () => {
+  const table = currentTable();
+  if (!table) return;
+  choices.set(table.id, new Set(table.headers.map((_value, index) => index)));
+  invalidate(); renderColumns();
+});
+element("none").addEventListener("click", () => {
+  const table = currentTable();
+  if (!table) return;
+  choices.set(table.id, new Set());
+  invalidate(); renderColumns();
+});
+
+function csvChanged(): void {
+  const table = currentTable();
+  if (!table?.csv) return;
+  const allowed: CsvEncoding[] = ["utf8", "utf8-bom", "utf16le", "win1252"];
+  const selectedEncoding = allowed.find((value) => value === encoding.value);
+  if (!selectedEncoding) { status("Ungültige Zeichencodierung.", true); return; }
+  overrides[table.id] = { encoding: selectedEncoding, delimiter: delimiter.value };
+  csvDirty = true;
+  invalidate();
+  status("CSV-Einstellungen geändert. Bitte anwenden, um Vorschau und Spalten neu zu analysieren.");
+}
+encoding.addEventListener("change", csvChanged);
+delimiter.addEventListener("change", csvChanged);
+applyCsv.addEventListener("click", async () => {
+  const result = await perform("CSV-Einstellungen prüfen …", () => window.cleaner.reanalyze(overrides));
+  if (result.ok) {
+    renderAnalysis(result.value);
+    status(result.value.tables.some((table) => table.csvError)
+      ? "CSV-Lesefehler besteht weiterhin. Bitte Einstellungen und Quelldatei prüfen."
+      : "CSV-Einstellungen übernommen. Die Spaltenauswahl wurde zurückgesetzt.");
+  } else {
+    csvDirty = true;
+    invalidate();
+  }
+});
+
+function renderReport(value: ReferenceReport): void {
+  report = value;
+  const target = element("report");
+  target.replaceChildren();
+  const summary = document.createElement("p");
+  summary.textContent = `${value.keptFiles} Datei(en) behalten (${bytes(value.keptBytes)}) · ${value.removedFiles} nicht referenzierte Datei(en) entfernen`;
+  target.append(summary);
+  if (value.issueCount) {
+    const heading = document.createElement("strong");
+    heading.textContent = `${value.issueCount} problematische Referenz(en). Anzeige auf je 1.000 unterschiedliche Pfade begrenzt.`;
+    const list = document.createElement("ul");
+    for (const [kind, paths] of [["Fehlt", value.missing], ["Mehrdeutig", value.ambiguous]] as const) {
+      for (const path of paths) {
+        const item = document.createElement("li");
+        item.textContent = `${kind}: ${path}`;
+        list.append(item);
+      }
+    }
+    target.append(heading, list);
+  }
+  target.hidden = false;
+  acceptIssues.checked = false;
+  element("issue-confirmation").hidden = !value.issueCount;
+  updateButtons();
+}
+
+prepareButton.addEventListener("click", async () => {
+  if (!analysis) return;
+  invalidate();
+  const selections: Selection[] = analysis.tables.map((table) => ({
+    tableId: table.id, columns: [...choices.get(table.id)!], csv: table.csv,
+  }));
+  const result = await perform("Spalten filtern und Medienreferenzen prüfen …", () => window.cleaner.prepare(selections));
+  if (result.ok) {
+    renderReport(result.value);
+    status(result.value.issueCount ? "Prüfung abgeschlossen. Bitte Referenzprobleme bestätigen." : "Prüfung abgeschlossen. Das ZIP kann gespeichert werden.");
+  }
+});
+acceptIssues.addEventListener("change", updateButtons);
+saveButton.addEventListener("click", async () => {
+  const result = await perform("Neues ZIP erstellen …", () => window.cleaner.save());
+  if (result.ok) status(result.value ? `ZIP gespeichert:\n${result.value}` : "Speichern abgebrochen.");
+});
+cancelButton.addEventListener("click", async () => {
+  cancelButton.disabled = true;
+  const result = await window.cleaner.cancel();
+  if (!result.ok) status(result.error, true);
+  cancelButton.disabled = false;
+});
+
+window.cleaner.onProgress((value) => {
+  status(value.detail);
+  if (value.total && value.completed !== undefined) {
+    progress.max = value.total;
+    progress.value = value.completed;
+  } else progress.removeAttribute("value");
+});
+updateButtons();

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Import File Cleaner</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="renderer.js" defer></script>
+</head>
+<body>
+  <header>
+    <div><span class="eyebrow">CONTENTDESK · LOKALES WERKZEUG</span>
+      <h1>Import File Cleaner</h1>
+      <p>Weniger Spalten. Nur relevante Medien. Ein sauberes Import-ZIP.</p>
+    </div>
+    <span class="badge">100 % lokal · Windows</span>
+  </header>
+  <main>
+    <section class="card source">
+      <div><span class="step">01</span><h2>Quelldatei</h2></div>
+      <p id="source-name">ZIP, CSV oder Excel auswählen. Deine Originaldatei bleibt unverändert.</p>
+      <button id="open" class="primary">Datei öffnen …</button>
+      <p class="muted">ZIP64 für große Archive · Excel bis 128 MiB / 2 Mio. Zellen je Blatt</p>
+    </section>
+    <section id="workspace" class="card" hidden>
+      <div class="section-heading"><span class="step">02</span><h2>Spalten auswählen</h2>
+        <span id="counts" class="badge"></span></div>
+      <div id="warnings" class="notice" hidden></div>
+      <label class="table-label">Tabelle / Arbeitsblatt
+        <select id="table"></select>
+      </label>
+      <fieldset id="csv-options" hidden>
+        <legend>CSV-Einstellungen</legend>
+        <label>Zeichencodierung
+          <select id="encoding">
+            <option value="utf8">UTF-8</option>
+            <option value="utf8-bom">UTF-8 mit BOM</option>
+            <option value="utf16le">UTF-16LE mit BOM</option>
+            <option value="win1252">Windows-1252</option>
+          </select>
+        </label>
+        <label>Trennzeichen
+          <select id="delimiter">
+            <option value=";">Semikolon ;</option>
+            <option value=",">Komma ,</option>
+            <option value="&#9;">Tabulator</option>
+            <option value="|">Senkrechter Strich |</option>
+          </select>
+        </label>
+        <button id="reanalyze">Einstellungen anwenden / bestätigen</button>
+      </fieldset>
+      <div class="editor">
+        <aside>
+          <label>Spalten suchen<input id="search" type="search" placeholder="z. B. image oder name"></label>
+          <div class="selection-actions"><button id="all">Alle auswählen</button><button id="none">Alle abwählen</button></div>
+          <p class="muted">Diese Schalter betreffen alle Spalten des aktuellen Blatts.</p>
+          <div id="columns" class="columns"></div>
+        </aside>
+        <div class="preview">
+          <h3>Datenvorschau <span class="muted">· erste 10 Zeilen</span></h3>
+          <div class="table-scroll"><table id="preview"></table></div>
+        </div>
+      </div>
+    </section>
+    <section id="export-section" class="card" hidden>
+      <div class="section-heading"><span class="step">03</span><h2>Prüfen und exportieren</h2></div>
+      <p>Nur Medien mit einem vollständigen Dateipfad in behaltenen Zellen werden übernommen.</p>
+      <button id="prepare">Auswahl &amp; Medien prüfen</button>
+      <div id="report" hidden></div>
+      <label id="issue-confirmation" class="notice" hidden>
+        <input id="accept-issues" type="checkbox">
+        Ich habe die Referenzprobleme geprüft und möchte ohne die fehlenden oder mehrdeutigen Medien fortfahren.
+      </label>
+      <button id="save" class="primary" disabled>Neues ZIP speichern …</button>
+    </section>
+    <section class="status card" aria-live="polite">
+      <strong id="status">Bereit zum Öffnen einer Datei.</strong>
+      <progress id="progress" hidden></progress>
+      <button id="cancel" hidden>Vorgang abbrechen</button>
+    </section>
+  </main>
+  <footer>Kein Upload. Keine Cloud-Verarbeitung. Ausgabe immer als neues ZIP.</footer>
+</body>
+</html>

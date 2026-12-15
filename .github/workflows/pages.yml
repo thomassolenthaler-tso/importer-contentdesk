@@ -1,0 +1,36 @@
+name: Download-Seite
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - name: Repository fuer Download-Link eintragen
+        env:
+          REPOSITORY: ${{ github.repository }}
+        run: node -e "require('node:fs').writeFileSync('site/config.js', 'window.CLEANER_REPOSITORY = ' + JSON.stringify(process.env.REPOSITORY) + ';')"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - name: GitHub Pages bereitstellen
+        id: deployment
+        uses: actions/deploy-pages@v4
