@@ -219,13 +219,21 @@ test("ZIP: Spalten filtern, mehrzeilige CSV erhalten und nur referenzierte Medie
   });
 });
 
-test("Beschädigtes Medium wird mit Archivpfad gemeldet und kann durch Abwahl ausgeschlossen werden", async () => {
+test("Beschädigte Medien werden gemeldet und nur ihre Zellreferenzen aus CSV und Excel entfernt", async () => {
   await fixture(async (root, work) => {
     const source = join(root, "source.zip");
     const mediaName = "files/broken.jpg";
+    const crcName = "files/crc.jpg";
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([
+      ["id", "image"], ["excel-1", mediaName], ["excel-2", crcName], ["excel-3", "files/good.jpg"],
+    ]), "Data");
     await zipFixture(source, {
-      "data.csv": `id;image\n1;${mediaName}\n`,
+      "data.csv": `id;image;other\n1;./${mediaName};keep\n2;${crcName};keep\n3;files/good.jpg;keep\n4;${mediaName};keep\n`,
+      "data.xlsx": XLSX.write(book, { type: "buffer", bookType: "xlsx" }),
       [mediaName]: "image data".repeat(100),
+      [crcName]: "different image",
+      "files/good.jpg": "valid image",
     });
     const archive = await openArchive(source);
     const entry = archive.entries.find((candidate) => candidate.fileName === mediaName)!;
@@ -234,23 +242,48 @@ test("Beschädigtes Medium wird mit Archivpfad gemeldet und kann durch Abwahl au
     const header = entry.relativeOffsetOfLocalHeader;
     const dataOffset = header + 30 + bytes.readUInt16LE(header + 26) + bytes.readUInt16LE(header + 28);
     bytes[dataOffset] = 0x07;
+    const centralNameOffset = bytes.lastIndexOf(Buffer.from(crcName));
+    const centralHeader = centralNameOffset - 46;
+    assert.equal(bytes.readUInt32LE(centralHeader), 0x02014b50);
+    bytes.writeUInt32LE(0, centralHeader + 16);
     await writeFile(source, bytes);
 
     const analysis = await analyze(source, work);
-    await prepare(source, work, selections(analysis));
-    const target = join(root, "failed.zip");
-    await assert.rejects(exportPrepared(source, work, target), (error: Error) => {
-      assert.match(error.message, /files\/broken\.jpg/);
-      assert.match(error.message, /erneut/i);
-      return true;
-    });
-    assert.deepEqual(await readFile(source), bytes);
-
-    const report = await prepare(source, work, selections(analysis, [0]));
-    assert.equal(report.keptFiles, 0);
+    const report = await prepare(source, work, selections(analysis));
+    assert.deepEqual(report.damaged.map((item) => item.name).sort(), [mediaName, crcName]);
+    assert.ok(report.damaged.every((item) => item.error.length > 0));
+    assert.equal(report.keptFiles, 1);
+    assert.equal(report.issueCount, 2);
     const result = join(root, "result.zip");
     await exportPrepared(source, work, result);
-    assert.deepEqual([...((await archiveFiles(result)).keys())], ["data.csv"]);
+    const files = await archiveFiles(result);
+    assert.deepEqual([...files.keys()].sort(), ["data.csv", "data.xlsx", "files/good.jpg"]);
+    const rows: string[][] = [];
+    for await (const row of csvRows(join(work, "filtered-0.csv"), analysis.tables[0]!.csv!)) rows.push(row);
+    assert.deepEqual(rows, [
+      ["id", "image", "other"], ["1", "", "keep"], ["2", "", "keep"],
+      ["3", "files/good.jpg", "keep"], ["4", "", "keep"],
+    ]);
+    const output = XLSX.read(files.get("data.xlsx"), { type: "buffer" });
+    assert.deepEqual(XLSX.utils.sheet_to_json(output.Sheets.Data!, { header: 1, defval: null }), [
+      ["id", "image"], ["excel-1", ""], ["excel-2", ""], ["excel-3", "files/good.jpg"],
+    ]);
+    assert.equal(files.get("files/good.jpg")!.toString(), "valid image");
+    assert.deepEqual(await readFile(source), bytes);
+
+    const replacementSelections = analysis.tables.map((table) => ({
+      tableId: table.id,
+      columns: table.sourceName === "data.csv" ? [0, 2] : [0],
+      csv: table.csv,
+      replacements: table.sourceName === "data.csv" ? [{ column: 2, value: mediaName }] : [],
+    }));
+    const replacementReport = await prepare(source, work, replacementSelections);
+    assert.deepEqual(replacementReport.damaged.map((item) => item.name), [mediaName]);
+    const replacementTarget = join(root, "replacement.zip");
+    await exportPrepared(source, work, replacementTarget);
+    const replacementFiles = await archiveFiles(replacementTarget);
+    assert.equal(replacementFiles.get("data.csv")!.toString(),
+      'id;other\n1;""\n2;""\n3;""\n4;""\n');
   });
 });
 

@@ -44,6 +44,7 @@ export interface ReferenceReport {
   keptBytes: number;
   missing: string[];
   ambiguous: string[];
+  damaged: { name: string; error: string }[];
   issueCount: number;
 }
 

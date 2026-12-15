@@ -1,7 +1,7 @@
 import { copyFile, mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { headerReplacementError, headerConflicts } from "../shared/header-renaming.ts";
 import { basename, extname, join } from "node:path";
-import { normalizeReference, openArchive, extractEntry, writeArchive, type OutputTable } from "./archive.ts";
+import { normalizeReference, openArchive, extractEntry, inspectMedia, writeArchive, type OutputTable } from "./archive.ts";
 import {
   inspectCsv, inspectWorkbook, readWorkbook, filterCsv, filterWorkbook, writeWorkbook, MAX_EXCEL_BYTES,
 } from "./tables.ts";
@@ -200,50 +200,64 @@ export async function prepare(
       if (missing.size < 1000) missing.add(value);
     }
   };
-  const outputTables: OutputTable[] = [];
-  const outputNames = new Set<string>();
-  for (const [index, file] of manifest.files.entries()) {
-    const path = join(workspace, `filtered-${index}.${file.kind === "csv" ? "csv" : "xlsx"}`);
-    const archiveName = file.kind === "csv" ? file.name : file.name.replace(/\.(xlsx|xls)$/i, ".xlsx");
-    if (outputNames.has(archiveName) || manifest.media.some((media) => media.name === archiveName)) {
-      throw new Error(`Namenskonflikt im Ergebnis: ${archiveName}`);
-    }
-    outputNames.add(archiveName);
-    progress({ phase: "prepare", detail: `Tabelle filtern: ${file.name}` });
-    if (file.kind === "csv") {
-      const table = manifest.analysis.tables.find((candidate) => candidate.id === file.tableIds[0])!;
-      const selection = selected.get(table.id)!;
-      await filterCsv(file.path, path, table.csv!, selection.columns, visit, (count) =>
-        progress({ phase: "prepare", detail: `${file.name}: ${count.toLocaleString("de-CH")} Zeilen` }),
-      new Map(selection.replacements?.map((rule) => [rule.column, rule.value])), selection.headerReplacement);
-    } else {
-      const workbook = await readWorkbook(file.path);
-      const choices = new Map(file.tableIds.map((id) => {
-        const table = manifest.analysis.tables.find((candidate) => candidate.id === id)!;
-        return [table.sheetName!, selected.get(id)!.columns];
-      }));
-      const replacements = new Map(file.tableIds.map((id) => {
-        const table = manifest.analysis.tables.find((candidate) => candidate.id === id)!;
-        return [table.sheetName!, new Map(selected.get(id)!.replacements?.map((rule) => [rule.column, rule.value]))];
-      }));
-      const headerReplacements = new Map<string, string>();
-      for (const id of file.tableIds) {
-        const value = selected.get(id)!.headerReplacement;
-        if (value !== undefined) {
-          const table = manifest.analysis.tables.find((candidate) => candidate.id === id)!;
-          headerReplacements.set(table.sheetName!, value);
-        }
+  async function writeTables(
+    visitValue: (value: string) => void,
+    cleanReference: (value: string) => string,
+  ): Promise<OutputTable[]> {
+    const outputTables: OutputTable[] = [];
+    const outputNames = new Set<string>();
+    for (const [index, file] of manifest.files.entries()) {
+      const path = join(workspace, `filtered-${index}.${file.kind === "csv" ? "csv" : "xlsx"}`);
+      const archiveName = file.kind === "csv" ? file.name : file.name.replace(/\.(xlsx|xls)$/i, ".xlsx");
+      if (outputNames.has(archiveName) || manifest.media.some((media) => media.name === archiveName)) {
+        throw new Error(`Namenskonflikt im Ergebnis: ${archiveName}`);
       }
-      await writeWorkbook(filterWorkbook(workbook, choices, visit, replacements, headerReplacements), path);
+      outputNames.add(archiveName);
+      progress({ phase: "prepare", detail: `Tabelle filtern: ${file.name}` });
+      if (file.kind === "csv") {
+        const table = manifest.analysis.tables.find((candidate) => candidate.id === file.tableIds[0])!;
+        const selection = selected.get(table.id)!;
+        await filterCsv(file.path, path, table.csv!, selection.columns, visitValue, (count) =>
+          progress({ phase: "prepare", detail: `${file.name}: ${count.toLocaleString("de-CH")} Zeilen` }),
+        new Map(selection.replacements?.map((rule) => [rule.column, rule.value])), selection.headerReplacement, cleanReference);
+      } else {
+        const workbook = await readWorkbook(file.path);
+        const choices = new Map(file.tableIds.map((id) => {
+          const table = manifest.analysis.tables.find((candidate) => candidate.id === id)!;
+          return [table.sheetName!, selected.get(id)!.columns];
+        }));
+        const replacements = new Map(file.tableIds.map((id) => {
+          const table = manifest.analysis.tables.find((candidate) => candidate.id === id)!;
+          return [table.sheetName!, new Map(selected.get(id)!.replacements?.map((rule) => [rule.column, rule.value]))];
+        }));
+        const headerReplacements = new Map<string, string>();
+        for (const id of file.tableIds) {
+          const value = selected.get(id)!.headerReplacement;
+          if (value !== undefined) {
+            const table = manifest.analysis.tables.find((candidate) => candidate.id === id)!;
+            headerReplacements.set(table.sheetName!, value);
+          }
+        }
+        await writeWorkbook(filterWorkbook(workbook, choices, visitValue, replacements, headerReplacements, cleanReference), path);
+      }
+      outputTables.push({ path, archiveName });
     }
-    outputTables.push({ path, archiveName });
+    return outputTables;
   }
+  const outputTables = await writeTables(visit, (value) => value);
+  const damaged = manifest.isZip ? await inspectMedia(sourcePath, [...kept], progress) : [];
+  if (damaged.length) {
+    const invalid = new Set(damaged.map((item) => normalizeReference(item.name)));
+    for (const item of damaged) kept.delete(item.name);
+    await writeTables(() => {}, (value) => invalid.has(normalizeReference(value)) ? "" : value);
+  }
+  await loadManifest(workspace, sourcePath);
   const keptFiles = manifest.media.filter((file) => kept.has(file.name));
   const report: ReferenceReport = {
     keptFiles: keptFiles.length,
     removedFiles: manifest.media.length - keptFiles.length,
     keptBytes: keptFiles.reduce((sum, file) => sum + file.size, 0),
-    missing: [...missing], ambiguous: [...ambiguous], issueCount,
+    missing: [...missing], ambiguous: [...ambiguous], damaged, issueCount: issueCount + damaged.length,
   };
   const prepared: Prepared = { tables: outputTables, mediaNames: [...kept], report };
   await writeFile(join(workspace, "prepared.json"), JSON.stringify(prepared), "utf8");

@@ -39,8 +39,8 @@ Windows-Warnungen zu unbekannten Herausgebern nicht blind uebergehen.
 3. Bei unsicherer CSV-Erkennung Codierung und Trennzeichen bestaetigen.
    Eine erneute Analyse setzt die Spaltenauswahl zurueck.
 4. **Auswahl & Medien pruefen** ausfuehren.
-5. Fehlende beziehungsweise mehrdeutige Pfade pruefen. Nur mit ausdruecklicher
-   Bestaetigung ohne diese Medien fortfahren.
+5. Fehlende, mehrdeutige und beschaedigte Medien pruefen. Nur mit
+   ausdruecklicher Bestaetigung ohne diese Medien fortfahren.
 6. **Neues ZIP speichern** und einen vom Original verschiedenen Zielpfad waehlen.
 
 Die Vorschau zeigt hoechstens 50 ausgewaehlte Spalten, zehn Datenzeilen und
@@ -49,15 +49,19 @@ Spalten und alle Zeilen.
 
 ### Beschaedigte Medien im ZIP
 
-Kann ein referenziertes Medium nicht gelesen oder die Pruefsumme nicht
-bestaetigt werden, bricht der Export mit dem betroffenen Archivpfad ab.
-Das Originalarchiv bleibt unveraendert. Das Quellarchiv erneut erstellen
-oder eine intakte Kopie verwenden.
+Die Medienpruefung liest alle referenzierten Medien und prueft ihre
+Pruefsummen. Beschaedigte Eintraege werden mit Archivpfad und Fehler im
+Pruefbericht gemeldet. Nach ausdruecklicher Bestaetigung erstellt die App
+das ZIP ohne diese Medien und leert die entsprechenden Zellwerte in allen
+ausgewaehlten Tabellen. Andere Zellwerte und Spalten bleiben erhalten.
+Nur vollstaendige Pfade als Zellwert werden erkannt; Listen, HTML und
+externe URLs werden nicht aufgeloest.
 
-Falls das Medium nicht benoetigt wird, koennen alle Spalten abgewaehlt
-werden, die darauf verweisen. Danach die Medienpruefung erneut ausfuehren.
-Die abgewaehlten Spalten und ihre Daten fehlen dann im Ergebnis; andere
-Verweise auf das beschaedigte Medium muessen ebenfalls entfernt werden.
+Die Pruefung benoetigt bei grossen Archiven zusaetzliche Zeit. Das
+Originalarchiv bleibt unveraendert. Fuer einen vollstaendigen Export das
+Quellarchiv erneut erstellen oder eine intakte Kopie verwenden.
+Andere Fehler, etwa beim Schreiben oder spaeteren Lesen, brechen den
+Export weiterhin ab.
 
 ### Ecommerce-Kennung in Spaltenbezeichnungen ersetzen
 

@@ -414,16 +414,21 @@ function renderReport(value: ReferenceReport): void {
   const target = element("report");
   target.replaceChildren();
   const summary = document.createElement("p");
-  summary.textContent = `${value.keptFiles} Datei(en) behalten (${bytes(value.keptBytes)}) · ${value.removedFiles} nicht referenzierte Datei(en) entfernen`;
+  summary.textContent = `${value.keptFiles} Datei(en) behalten (${bytes(value.keptBytes)}) · ${value.removedFiles} Datei(en) entfernen`;
   target.append(summary);
   if (value.issueCount) {
     const heading = document.createElement("strong");
-    heading.textContent = `${value.issueCount} problematische Referenz(en). Anzeige auf je 1.000 unterschiedliche Pfade begrenzt.`;
+    heading.textContent = `${value.issueCount} Referenzproblem(e) oder beschädigte Medien. Fehlende und mehrdeutige Pfade: Anzeige auf je 1.000 begrenzt.`;
     const list = document.createElement("ul");
     for (const [kind, paths] of [["Fehlt", value.missing], ["Mehrdeutig", value.ambiguous]] as const) {
       for (const path of paths) {
         const item = document.createElement("li");
         item.textContent = `${kind}: ${path}`;
+        list.append(item);
+      }
+      for (const damaged of value.damaged) {
+        const item = document.createElement("li");
+        item.textContent = `Beschädigt: ${damaged.name} — ${damaged.error}. Referenzen werden geleert; das Medium wird ausgelassen.`;
         list.append(item);
       }
     }
@@ -452,7 +457,9 @@ prepareButton.addEventListener("click", async () => {
 acceptIssues.addEventListener("change", updateButtons);
 saveButton.addEventListener("click", async () => {
   const result = await perform("Neues ZIP erstellen …", () => window.cleaner.save());
-  if (result.ok) status(result.value ? `ZIP gespeichert:\n${result.value}` : "Speichern abgebrochen.");
+  if (result.ok) status(result.value
+    ? `ZIP gespeichert:\n${result.value}${report?.damaged.length ? `\n${report.damaged.length} beschädigte Medien ausgelassen; Details siehe Prüfbericht.` : ""}`
+    : "Speichern abgebrochen.");
 });
 cancelButton.addEventListener("click", async () => {
   cancelButton.disabled = true;

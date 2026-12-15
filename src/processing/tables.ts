@@ -143,6 +143,7 @@ export async function filterCsv(
   onRows: (count: number) => void,
   replacements: ReadonlyMap<number, string> = new Map(),
   headerReplacement?: string,
+  cleanReference: (value: string) => string = (value) => value,
 ): Promise<void> {
   for (const column of columns) {
     const value = replacements.get(column);
@@ -163,7 +164,7 @@ export async function filterCsv(
         throw new Error("CSV-Spalten haben sich verändert. Bitte erneut analysieren.");
       }
       const values = columns.map((index) => {
-        if (rows > 0) return replacements.get(index) ?? row[index]!;
+        if (rows > 0) return cleanReference(replacements.get(index) ?? row[index]!);
         const header = renameHeader(row[index]!, headerReplacement);
         if (header !== row[index]) assertCsvText(header, options.encoding, `Spaltenbezeichnung ${index + 1}`);
         return header;
@@ -235,6 +236,7 @@ export function filterWorkbook(
   visit: (value: string) => void,
   replacements: ReadonlyMap<string, ReadonlyMap<number, string>> = new Map(),
   headerReplacements: ReadonlyMap<string, string> = new Map(),
+  cleanReference: (value: string) => string = (value) => value,
 ): XLSX.WorkBook {
   const output = XLSX.utils.book_new();
   for (const name of workbook.SheetNames) {
@@ -245,8 +247,9 @@ export function filterWorkbook(
     const result = rows.map((row, rowIndex) => columns.map((column) => {
       const replacement = rowIndex > 0 ? replacements.get(name)?.get(column) : undefined;
       if (replacement !== undefined) {
-        visit(replacement);
-        return replacement;
+        const value = cleanReference(replacement);
+        visit(value);
+        return value;
       }
       const cell = source[XLSX.utils.encode_cell({ r: rowIndex, c: column })];
       if (cell?.f && (cell.v === undefined || cell.v === null)) {
@@ -257,7 +260,11 @@ export function filterWorkbook(
       if (rowIndex === 0 && typeof value === "string") {
         return renameHeader(value, headerReplacements.get(name));
       }
-      if (rowIndex > 0 && value !== null) visit(String(value));
+      if (rowIndex > 0 && value !== null) {
+        const cleaned = cleanReference(String(value));
+        visit(cleaned);
+        if (cleaned !== String(value)) return cleaned;
+      }
       return value;
     }));
     XLSX.utils.book_append_sheet(output, XLSX.utils.aoa_to_sheet(result), name);

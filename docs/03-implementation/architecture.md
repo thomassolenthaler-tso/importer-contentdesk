@@ -43,15 +43,19 @@ flowchart TD
     C --> D[Spalten und begrenzte Vorschau]
     D --> E[Spaltenauswahl bestaetigen]
     E --> F[Gefilterte Tabellen schreiben und Referenzen sammeln]
-    F --> G[Probleme anzeigen und gegebenenfalls bestaetigen]
+    F --> P[Referenzierte Medien streamen und CRC pruefen]
+    P --> G[Probleme anzeigen und gegebenenfalls bestaetigen]
     G --> H[ZIP64 in temporaere Zieldatei streamen]
     H --> I[Nach Abschluss auf Zielnamen umbenennen]
 ```
 
-Medien werden nicht in den Sitzungsordner entpackt. ZIP-Eintraege werden
-beim Export nacheinander gelesen und mit CRC geprueft. Gefilterte Tabellen
-liegen temporaer auf Platte. Groessere Archive erfordern deshalb freien
-Platz fuer Arbeitskopien und Ergebnis.
+Medien werden nicht in den Sitzungsordner entpackt. Referenzierte Medien
+werden bei der Vorbereitung und erneut beim Export nacheinander gelesen
+und mit CRC geprueft. Bekannte beschaedigte Eintraege werden gemeldet;
+ihre Zellreferenzen werden aus den gefilterten Tabellen entfernt. Weitere
+Einzelheiten stehen in der [Nutzungsanleitung](../06-tutorials/getting-started.md#beschaedigte-medien-im-zip).
+Gefilterte Tabellen liegen temporaer auf Platte. Groessere Archive
+erfordern deshalb freien Platz fuer Arbeitskopien und Ergebnis.
 
 ## Isolation und Fehlerbehandlung
 
